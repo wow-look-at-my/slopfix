@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/wow-look-at-my/go-containers/set"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -130,7 +131,7 @@ func commitFound(root, session string, depth int) []foundResult {
 	if _, err := os.Stat(filepath.Join(root, ".git")); errors.Is(err, fs.ErrNotExist) {
 		return out
 	}
-	var unpushed []string
+	var unpushed set.Set[string]
 	if depth < maxScriptDepth {
 		for _, sub := range submodules(root) {
 			dir := filepath.Join(root, sub)
@@ -138,7 +139,7 @@ func commitFound(root, session string, depth int) []foundResult {
 				results := commitFound(dir, session, depth+1)
 				out = append(out, results...)
 				if slices.ContainsFunc(results, func(r foundResult) bool { return r.failure != "" }) {
-					unpushed = append(unpushed, sub)
+					unpushed.Add(sub)
 				}
 			}
 		}
@@ -148,7 +149,7 @@ func commitFound(root, session string, depth int) []foundResult {
 		return append(out, foundResult{root: root, failure: "git status failed: " + err.Error(), run: "git -C " + shellQuote(root) + " status"})
 	}
 	// A gitlink to a commit no remote holds breaks every checkout of the parent, so the parent does not record it.
-	work.paths = slices.DeleteFunc(work.paths, func(p string) bool { return slices.Contains(unpushed, p) })
+	work.paths = slices.DeleteFunc(work.paths, func(p string) bool { return unpushed.Contains(p) })
 	if !work.any() {
 		return out
 	}
