@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,7 +74,32 @@ func probeFound(root string) (foundWork, error) {
 	if count, _, err := runGit(root, "rev-list", "--count", "HEAD", "--not", "--remotes"); err == nil {
 		w.ahead, _ = strconv.Atoi(strings.TrimSpace(count))
 	}
+	if w.ahead > 0 && atRemotePin(root) {
+		w.ahead = 0
+	}
 	return w, nil
+}
+
+// atRemotePin reports a submodule whose HEAD is the commit its superproject
+// records on a remote ref. Git fetches such a pin by its hash, so no
+// remote-tracking ref of the submodule holds it.
+func atRemotePin(root string) bool {
+	super := strings.TrimSpace(firstOut(runGit(root, "rev-parse", "--show-superproject-working-tree")))
+	if super == "" {
+		return false
+	}
+	rel, err := filepath.Rel(super, root)
+	if err != nil {
+		return false
+	}
+	head := strings.TrimSpace(firstOut(runGit(root, "rev-parse", "HEAD")))
+	for _, ref := range []string{"@{upstream}", "refs/remotes/origin/HEAD"} {
+		pin, _, err := runGit(super, "rev-parse", "--verify", "-q", ref+":"+filepath.ToSlash(rel))
+		if err == nil && head != "" && strings.TrimSpace(pin) == head {
+			return true
+		}
+	}
+	return false
 }
 
 // submodules answers the path of every submodule .gitmodules declares under root.
@@ -104,11 +130,16 @@ func commitFound(root, session string, depth int) []foundResult {
 	if _, err := os.Stat(filepath.Join(root, ".git")); errors.Is(err, fs.ErrNotExist) {
 		return out
 	}
+	var unpushed []string
 	if depth < maxScriptDepth {
 		for _, sub := range submodules(root) {
 			dir := filepath.Join(root, sub)
 			if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-				out = append(out, commitFound(dir, session, depth+1)...)
+				results := commitFound(dir, session, depth+1)
+				out = append(out, results...)
+				if slices.ContainsFunc(results, func(r foundResult) bool { return r.failure != "" }) {
+					unpushed = append(unpushed, sub)
+				}
 			}
 		}
 	}
@@ -116,6 +147,8 @@ func commitFound(root, session string, depth int) []foundResult {
 	if err != nil {
 		return append(out, foundResult{root: root, failure: "git status failed: " + err.Error(), run: "git -C " + shellQuote(root) + " status"})
 	}
+	// A gitlink to a commit no remote holds breaks every checkout of the parent, so the parent does not record it.
+	work.paths = slices.DeleteFunc(work.paths, func(p string) bool { return slices.Contains(unpushed, p) })
 	if !work.any() {
 		return out
 	}
