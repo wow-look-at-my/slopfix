@@ -1,6 +1,6 @@
 # Commands
 
-The commands are `check`, `hook`, `lsp`, `ratchet`, `version`, `completion` and `help`. `slopfix version` prints the buildhost release number, then the commit in parentheses. `slopfix --version` prints the same line. go-toolchain stamps both into the build info of every binary it links. They are the build settings `release` and `release.revision`. A binary missing either fails with an error. It never names a stand-in version.
+`slopfix version` prints the buildhost release number, then the commit in parentheses. `slopfix --version` prints the same line. go-toolchain stamps both into the build info of every binary it links. They are the build settings `release` and `release.revision`. A binary missing either fails with an error. It never names a stand-in version.
 
 A kind of check is a rule category or a hook guard, not a command of its own.
 
@@ -19,20 +19,21 @@ slopfix hook < payload.json       # answer a Claude Code hook event
 slopfix lsp                       # a language server on stdio, for the editor plugin
 ```
 
-- A directory argument is walked. The walk skips hidden directories except `.github`. It also skips `vendor`, `node_modules`, `testdata`, `build`, `dist`, registered submodules (by the gitlink in the index, so an uninitialized one that a build copied files into stays skipped), nested Go modules and every untracked file git ignores, such as built output.
+- A directory argument is walked. The walk skips hidden directories except `.github`.
 - A named file is read whatever its extension. The path decides the rules. A workflow or action manifest gets the `yaml` rules. A document gets the prose rules. Source gets the `comments` rules.
-- A document is `.md`, `.markdown`, `.mdown` or `.txt`. An empty `--path` also counts as a document.
+- An empty `--path` also counts as a document.
 - A path with a `testdata` element is never a document, named or walked. It is test input, and a rewrite changes what the test checks.
 - A path with a `vendor` or `node_modules` element is never judged, named or walked, the hook included. Another project wrote it. The same holds for a path the repository's `.gitattributes` marks `linguist-vendored`, such as a reference manual kept as text. Mark external documentation that way, and no rule reads or rewrites a byte of it.
+- A file named `SPEC` or `SPECIFICATION`, in any case and with any extension, is never judged or rewritten, the hook included. A format spec states exact numbers.
 - A source file whose header carries the `Code generated ... DO NOT EDIT.` marker is never judged either. The generator writes it again on its next run.
 - Apidoc generates a document. DO NOT EDIT. -->`. A path `.gitattributes` marks `linguist-generated` is generated with no marker in its bytes. Neither is judged.
 - With no path argument, `check` and `fix` walk the current directory. They read stdin only for the operand `-`, which names stdin as the file and cannot sit beside another path. A repair then goes to stdout and the findings go to stderr. `--path` names the file that text is headed for. It needs `-`.
-- `--json` on `-` writes one object: `path`, `findings`, and with `--fix` the repaired `text`. Each finding carries `id`, `line`, `endLine`, `rule`, `detail`, `fix`, `repairable` and `severity`. It exits 0 on a finding, because the caller decides what a finding means.
+- `--json` on `-` writes one object: `path`, `findings`, and with `--fix` the repaired `text`. It exits 0 on a finding, because the caller decides what a finding means.
 - `--message` reads stdin as a closing message and runs the message rules. `--only` then takes a message rule or a family such as `blame`.
 - `--staged` and `--diff REV` narrow the run to the lines a change introduced. `--staged` reads the index against HEAD (`git diff --cached -U0`). `--diff` reads the work tree against `REV` (`git diff REV -U0`). Only a finding whose line the selector names is reported, and only those lines are repaired. A run with neither flag is unchanged. A file outside the fork scope stays untouched either way.
-- `check workflow-permission [workflow] --permission NAME [--level write] [--job JOB] [--json]` asks whether a job holds a permission. The job block wins, then the workflow block, then the repository default, which reads as `none`. A missing grant is a finding. In a step, the workflow file comes from `GITHUB_WORKFLOW_REF` and the job from `GITHUB_JOB`. `--json` writes `granted`, `level`, `source` and `message`. The `has-permission` action in `wow-look-at-my/actions` wraps it.
+- `check workflow-permission [workflow] --permission NAME [--level write] [--job JOB] [--json]` asks whether a job holds a permission. The job block wins, then the workflow block, then the repository default, which reads as `none`. A missing grant is a finding. In a step, the workflow file comes from `GITHUB_WORKFLOW_REF` and the job from `GITHUB_JOB`. The `has-permission` action in `wow-look-at-my/actions` wraps it.
 - `--max-comment-lines` sets the tombstone volume cap. `0` turns the cap off.
-- `fmt`, `purge`, `comments` and `workflows` do not exist as commands. The wrap join is the `wrap/hard-wrap` rule. The purge is the `repo` category. The comment and workflow rules run inside `check` on each file they judge.
+- The wrap join is the `wrap/hard-wrap` rule. The purge is the `repo` category. The comment and workflow rules run inside `check` on each file they judge.
 
 ## Selecting rules with --only
 
@@ -45,9 +46,9 @@ slopfix fix --only tombstones,wrap   # two categories
 slopfix fix --only ste/nosuch        # an error that names the rules ste holds
 ```
 
-The categories are `tombstones`, `counts`, `wrap`, `ste`, `english`, `comments`, `yaml`, `repo`, `pins` and `go`. The text before the slash in a rule ID names its category. A rule ID turns its category on. An unknown name is an error, because a run that applies nothing reads as a clean file. There is no `--exclude`. An exemption that a caller writes is one that a caller sets to everything.
+The text before the slash in a rule ID names its category. A rule ID turns its category on. An unknown name is an error, because a run that applies nothing reads as a clean file. There is no `--exclude`. An exemption that a caller writes is one that a caller sets to everything.
 
-A word repair and the wrap join share a pass. A rule reads a paragraph as a sentence stream. A hand wrap hides half of it. So an `ste`, `english` or `counts` word rule also joins the paragraph it repairs.
+A word repair and the wrap join share a pass. A rule reads a paragraph as a sentence stream. A hand wrap hides half of it.
 
 ## Scoping a repair to a changed line
 
@@ -77,12 +78,9 @@ With a selector, `check` exits nonzero when a selected finding remains and zero 
 
 | Event | Guards |
 |---|---|
-| PreToolUse | `clean-bash`, `write`, `no-work-loss`, `rustfmt`, `auto-allow`, `busy-poll`, `laziness`, `agent-launch` |
 | PermissionRequest | `auto-allow` |
 | PostToolUse | `rustfmt`, `md-budget` |
 | SessionStart | `md-budget` |
-| Stop | `busy-poll`, `md-budget`, `laziness` |
-| MessageDisplay | `link-refs`, `blame-language`, `ask-properly` |
 
 - On PreToolUse the first refusal is the answer. A rewrite of the tool input reaches every guard after it, so no guard judges a command that will not run.
 - On Stop, every refusal joins into one exit 2 with every reason. On MessageDisplay, the `link-refs` rewrite is the base and each note follows it.
