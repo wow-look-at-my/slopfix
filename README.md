@@ -8,19 +8,11 @@ It also answers the events of the Claude Code hook that the org's marketplace pl
 
 | Category | Rule IDs | Repairs |
 |---|---|---|
-| `repo` | `repo/agents-file`, `repo/budget`, `repo/package-scripts`, `repo/binary`, `repo/near-duplicate` | all |
 | `wrap` | `wrap/hard-wrap`, `wrap/long-block` | yes |
-| `ste` | `ste/contraction`, `ste/modal`, `ste/sentence-length` | yes |
-| `english` | `english/comma-never`, `english/semicolon`, `english/comma-splice` | yes, except before a verb |
-| `ste`, warnings | `ste/instruction-length`, `ste/passive`, `ste/noun-cluster`, `ste/tense`, `ste/dictionary`, `ste/paragraph-length` | no, and a warning never fails `check` |
-| `counts` | `counts/inventory-count`, `counts/stated-count`, `counts/postdeterminer` | yes |
 | `tombstones` | `tombstones/*` | all but `tombstones/comment-volume` |
-| `comments` | `comments/number`, `comments/length`, `comments/tail` | yes, except a block no cut can fit |
-| `yaml` | `yaml/comment-block`, `yaml/all-builds-job`, `yaml/neutered-gate`, `yaml/duplicate-step-key`, `yaml/run-script-syntax`, `yaml/branch-pin`, `yaml/env-indirection`, `yaml/push-tags`, `yaml/org-action-ref`, `yaml/concurrency`, `yaml/private-runner`, `yaml/token-in-git-url` | yes, except a flow-style `push` mapping |
 | `yaml`, warnings | `yaml/test-in-workflow` | yes. The whole `run:` script moves into a file under `.github/scripts`. A warning never fails `check` |
 | `pins` | `pins/download-version` | yes, except a templated URL |
 | `go` | `go/foreign-source` | yes. The string moves into a file of its language, and a `//go:embed` var reads it |
-| message | `laziness/punt`, `blame/deflection`, `ask/prose-decision` | no |
 
 - `repo`: `CLAUDE.md` holds only `@AGENTS.md`. Each root file, each `CLAUDE.md` and each `claude_snippets/` file stays under `40000` characters. `fix` moves the largest sections of a long file into `docs/`. No executable is committed. No file is a near copy of another file of its name. Each JSON and XML file parses and meets the schema it names.
 - `wrap` and `ste`: a paragraph is one line, and its prose follows Simplified Technical English (ASD-STE100).
@@ -54,8 +46,6 @@ slopfix fix --staged                         # repair only the lines staged agai
 slopfix fix --diff origin/master .           # repair only the lines this branch adds
 slopfix hook < payload.json                  # answer a Claude Code hook event
 ```
-
-The commands are `check`, `hook`, `lsp`, `completion` and `help`.
 
 - `check` runs every rule by default. `fix` is `check --fix`. A directory argument is walked.
 - `--only` takes categories and rule IDs, comma separated. An unknown name is an error.

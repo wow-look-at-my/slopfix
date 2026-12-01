@@ -73,7 +73,7 @@ func orgRefs(content string) []orgRef {
 	return out
 }
 
-// movingBranch matches a ref shaped like a branch: `v1`, `master`, `main`.
+// movingBranch matches a ref shaped like a branch.
 var movingBranch = regexp.MustCompile(`^(?:[vV][0-9]+|master|main)$`)
 
 // allowedRef reports the `lkgb` tag, or an orphan tag. `<sha>#latest` names no tag.

@@ -444,11 +444,10 @@ func verbEndingAt(words []Word, i int) bool {
 	return verbEnding(words[i].Text) && !nounAt(words, i)
 }
 
-// nounAt reports a plural noun at word i. "ones" is always one. A plural of a
-// -tion, -ment or -ness noun is one only where its context proves it: a
-// determiner, a possessive. A numeral or an adjective right before it, or a
-// coordination of names that such a word opens, as in "the C and Python
-// implementations". Without one, "the gate implements" is a verb.
+// nounAt reports a plural noun at word i. "ones" is always one. A numeral or
+// an adjective right before it, or a coordination of names that such a word
+// opens, as in "the C and Python implementations". Without one, "the gate
+// implements" is a verb.
 func nounAt(words []Word, i int) bool {
 	lower := words[i].Lower()
 	if lower == "ones" {

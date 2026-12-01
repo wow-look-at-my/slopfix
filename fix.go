@@ -219,10 +219,10 @@ func fixAll(req Request) Repair {
 	return repair
 }
 
-// exempt reports a file no rule reads or rewrites: another project's, or a
-// generator's.
+// exempt reports a file no rule reads or rewrites: another project's, a
+// generator's, or a specification.
 func exempt(path, content string) bool {
-	return tombstones.Borrowed(path) || commentfix.IsGenerated(path, content)
+	return tombstones.Borrowed(path) || commentfix.IsGenerated(path, content) || isSpecification(path)
 }
 
 // UnmetError is a fixture whose slopfix-expect annotations the repair broke.

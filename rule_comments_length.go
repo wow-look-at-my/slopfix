@@ -63,8 +63,7 @@ var innerOpenerCase string
 //go:embed testdata/inner-opener-want.ts
 var innerOpenerWant string
 
-// noCutHeading, noCutSentence and noCutTail make a doc over a single line of
-// code. The budget does not weigh the heading. The cut takes the tail.
+// The budget does not weigh the heading. The cut takes the tail.
 const (
 	noCutHeading  = "# Safety of the raw pointer handoff to the worker pool"
 	noCutSentence = "The caller keeps the pointer valid for every read of the whole shared buffer during the entire call."

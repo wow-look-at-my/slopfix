@@ -1,3 +1,5 @@
+// objectrelative.go holds objectRelative.
+
 package ste
 
 import (

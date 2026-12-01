@@ -20,7 +20,6 @@ func tagOf(t *testing.T, text, w string) string {
 	return ""
 }
 
-// A -tion, -ment or -ness plural after a subject is the subject's verb.
 func TestAnSFormAfterASubjectStaysAVerb(t *testing.T) {
 	for text, w := range map[string]string{
 		"The gate implements the check.":            "implements",
