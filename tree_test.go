@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/wow-look-at-my/slopfix"
+	"github.com/wow-look-at-my/slopfix/commentfix"
 )
 
 // tree writes each named file under a single root and answers it.
@@ -71,6 +72,28 @@ func TestFixTreeWritesNothingWhenThereIsNothingToRepair(t *testing.T) {
 	after, err := os.Stat(path)
 	require.NoError(t, err)
 	assert.Equal(t, before.ModTime(), after.ModTime(), "a clean file was rewritten")
+}
+
+// Consider a number in a comment. That number is repaired, the code beside it
+// stays, and the rename leaves no scratch file behind for the next walk to
+// read.
+func TestFixTreeRepairsANumberInAComment(t *testing.T) {
+	root := tree(t, map[string]string{
+		"main.go": "// Command main reserves slots.\npackage main\n\n// It reserves 4 slots and one lock.\nfunc main() {}\n",
+	})
+
+	out := slopfix.FixTree(root)
+
+	assert.Contains(t, out.Repaired, filepath.Join(root, "main.go"))
+	src := read(t, filepath.Join(root, "main.go"))
+	assert.Contains(t, src, "func main() {}")
+	assert.NotContains(t, src, "4 slots")
+	assert.Empty(t, commentfix.CheckTree(root).Findings)
+	entries, err := os.ReadDir(root)
+	require.NoError(t, err)
+	for _, entry := range entries {
+		assert.NotContains(t, entry.Name(), "slopfix")
+	}
 }
 
 func TestFixTreeQuotesWhatItRemoved(t *testing.T) {

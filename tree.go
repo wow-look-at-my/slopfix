@@ -1,9 +1,6 @@
 // tree.go sweeps a whole tree with every rule, which is what a build calls.
-//
-// commentfix.FixTree reaches the comment rules alone. A build that ran it
-// repaired a comment's length and left the ste finding beside it. A caller
-// that wants a single rule family still has the narrower sweep. This is for
-// the caller that wants what `slopfix file fix` would do.
+// It is the only tree repair. A caller that wants fewer rules names them in
+// the Request.
 package slopfix
 
 import (

@@ -178,33 +178,6 @@ func TestASentenceNamingSeveralNumbersIsOneFinding(t *testing.T) {
 	assert.Len(t, commentfix.CheckTree(root).Findings, 1)
 }
 
-// The claim the caller relies on: a swept tree reports nothing.
-func TestRepairLeavesNoFinding(t *testing.T) {
-	root := tree(t, map[string]string{
-		"go.mod":  "module example.com/m\n",
-		"main.go": "package main\n\n// It reserves 4 slots and one lock.\nfunc main() {}\n",
-	})
-	result := commentfix.FixTree(root)
-	assert.Empty(t, result.Findings)
-	assert.Len(t, result.Repaired, 1)
-
-	src, err := os.ReadFile(filepath.Join(root, "main.go"))
-	require.NoError(t, err)
-	assert.Contains(t, string(src), "func main() {}")
-	assert.NotContains(t, string(src), "4 slots")
-	assert.Empty(t, commentfix.CheckTree(root).Findings)
-}
-
-func TestRepairKeepsAFileItCannotImprove(t *testing.T) {
-	root := tree(t, map[string]string{
-		"go.mod":  "module example.com/m\n",
-		"main.go": "// The program reserves slots.\n\npackage main\n\n// It reserves the slots.\nfunc main() {}\n",
-	})
-	result := commentfix.FixTree(root)
-	assert.Empty(t, result.Repaired)
-	assert.Equal(t, 1, result.Read)
-}
-
 // The read-only face answers what a repair would take, and takes nothing.
 func TestReportWritesNothing(t *testing.T) {
 	src := "package main\n\n// It reserves 4 slots.\nfunc main() {}\n"
@@ -214,20 +187,6 @@ func TestReportWritesNothing(t *testing.T) {
 	after, err := os.ReadFile(filepath.Join(root, "main.go"))
 	require.NoError(t, err)
 	assert.Equal(t, src, string(after))
-}
-
-// The rename leaves no scratch file behind for the next walk to read.
-func TestRepairLeavesNoTempFile(t *testing.T) {
-	root := tree(t, map[string]string{
-		"go.mod":  "module example.com/m\n",
-		"main.go": "package main\n\n// It reserves 4 slots.\nfunc main() {}\n",
-	})
-	commentfix.FixTree(root)
-	entries, err := os.ReadDir(root)
-	require.NoError(t, err)
-	for _, entry := range entries {
-		assert.NotContains(t, entry.Name(), "slopfix")
-	}
 }
 
 // A repair through a symlink writes the file the link names. The link stays a link.
