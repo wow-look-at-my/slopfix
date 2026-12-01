@@ -23,27 +23,18 @@ GO_TOOLCHAIN_DATS_BUILD_DIR="$PWD/build" dats dats/no-work-loss.dats
 
 | Category | Rule IDs | Autofix |
 |---|---|---|
-| `repo` | `repo/agents-file`, `repo/budget`, `repo/package-scripts`, `repo/binary` | yes, on a walk |
 | `repo` | `repo/near-duplicate` | yes, on a walk. A copy loses the blocks it shares |
 | `wrap` | `wrap/hard-wrap`, `wrap/long-block` | yes |
-| `ste` | `ste/contraction`, `ste/modal`, `ste/sentence-length` | yes |
-| `english` | `english/comma-never`, `english/semicolon`, `english/comma-splice` | yes. `, never` becomes `, not`. Edited English rarely writes the first and often the second. Before a verb it becomes `, and never`, or `, do not` before an instruction |
-| `ste`, warnings | `ste/instruction-length`, `ste/passive`, `ste/noun-cluster`, `ste/tense`, `ste/dictionary`, `ste/paragraph-length` | yes. A warning fails no check, and each one reports only where its rewrite applies |
-| `counts` | `counts/inventory-count`, `counts/section-number`, `counts/stated-count`, `counts/postdeterminer` | yes |
-| `tombstones` | `tombstones/date`, `tombstones/change-reference`, `tombstones/then-and-now-contrast`, `tombstones/position-reference`, `tombstones/hedged-time`, `tombstones/unstated-value`, `tombstones/shrug`, `tombstones/unexplained-workaround`, `tombstones/name-nothing-in-the-repository-defines`, `tombstones/comment-volume` | yes |
-| `comments` | `comments/number`, `comments/length`, `comments/tail` | yes |
 | `comments`, warnings | `comments/header` | yes. A one-line header at the top names the file and the declaration its first comment documents |
-| `yaml` | `yaml/comment-block`, `yaml/all-builds-job`, `yaml/neutered-gate`, `yaml/duplicate-step-key`, `yaml/run-script-syntax`, `yaml/branch-pin`, `yaml/env-indirection`, `yaml/push-tags`, `yaml/org-action-ref`, `yaml/concurrency`, `yaml/private-runner`, `yaml/id-token`, `yaml/script-expression`, `yaml/token-in-git-url` | yes |
 | `yaml`, warnings | `yaml/test-in-workflow` | yes. The whole `run:` script moves into a file under `.github/scripts`, and the step runs the file. No line is cut |
 | `pins` | `pins/download-version` | yes |
 | `go` | `go/foreign-source` | yes. The string moves into a file and a `//go:embed` var reads it |
-| message | `laziness/punt`, `blame/deflection`, `ask/prose-decision` | yes, with `fix --message`. Each sentence that carries the tell comes out |
 
 `hooks.go` also lists `link-all-refs` as pending. Its detection lives in the `link-refs` guard, not in a rule ID.
 
 ## Every detection has an autofix
 
-Every rule is one `RuleSpec` in a `rule_*.go` file: a `Detect`, an `Autofix`, and the `Cases` that prove both. `RegisterRule` panics at init on a rule with no `Autofix`, so a binary with such a rule does not start. No field, flag or option exempts a rule. Every finding passes through `Registered` on its way out of `CheckContent`, `Fix` and a tree walk. A finding under an ID that no rule registers panics there. A detection thus cannot reach a reader without the autofix and the test of its rule.
+Every rule is one `RuleSpec` in a `rule_*.go` file. `RegisterRule` panics at init on a rule with no `Autofix`, so a binary with such a rule does not start. No field, flag or option exempts a rule. Every finding passes through `Registered` on its way out of `CheckContent`, `Fix` and a tree walk. A finding under an ID that no rule registers panics there. A detection thus cannot reach a reader without the autofix and the test of its rule.
 
 A rule reports only what its repair rewrites. Where no rewrite can say a thing correctly, the rule does not report it: `ste/dictionary` reports only the words of the `plain` list in `rules/ste-words.xml`. `ste/passive` reports only a passive that names its actor.
 
@@ -172,7 +163,7 @@ Prose requires a frame, because a document carries numbers that count nothing: a
 
 ## pins: a download URL that names a release
 
-`pins/download-version` rejects a `dl.pazer.build` URL with a `v` query parameter. It reads every file `check` reads, code strings included, except a test file (`*_test.*`, `*.test.*`, `*.spec.*`, `test_*.py`, `__tests__/`). A test asserts the exact URL the code under test produces. A URL with no `v` serves the newest published build on the default branch. A pinned one breaks when that release is gone.
+`pins/download-version` rejects a `dl.pazer.build` URL with a `v` query parameter. It reads every file `check` reads, code strings included, except a test file. A test asserts the exact URL the code under test produces. A URL with no `v` serves the newest published build on the default branch. A pinned one breaks when that release is gone.
 
 `net/url` reads the query. The repair deletes `v` and writes the query back with `Encode`. `pins.Gate` admits only that rewrite, because the source gate lets an edit touch comments alone. `Encode` escapes `${OS}` and writes `&` for `&amp;`. A URL that holds either loses `v` as text instead, and keeps every other byte. A `${{ }}` expression is part of the URL, blanks included.
 
@@ -236,13 +227,13 @@ These are hook guards. `check --message` also runs `ask/prose-decision`, and `re
 
 ## xml tables: case and validation
 
-Every embedded XML table matches without regard to case unless the root or an entry says `case="sensitive"`. That covers `rules/*.xml`, `english/english.xml`, `autoallow/rules.xml` and `bashclean/grepjson.xml`. The nearest `case` on the way up from an entry decides, and `case="insensitive"` turns it back off. A rewrite takes the opening case of the text it replaces. `autoallow` and `grepjson` name shell words, flags and paths, so their schemas require a root that says `case="sensitive"`.
+Every embedded XML table matches without regard to case unless the root or an entry says `case="sensitive"`. The nearest `case` on the way up from an entry decides, and `case="insensitive"` turns it back off. A rewrite takes the opening case of the text it replaces. `autoallow` and `grepjson` name shell words, flags and paths, so their schemas require a root that says `case="sensitive"`.
 
 The XSD beside each table owns its shape: elements, attributes, enumerations and non-blank required values. `wow-look-at-my/xml-validator` validates each file against it. The `xmlcheck` package runs that validation and then the semantic checks, and it holds no structural checker of its own. The embedded files are checked at package init, and a test loads every file through the same spec. A defect names its file and line.
 
 A table is refused for a repeated key, and for a repeated `<test>` input in one scope. Its own entry refuses it. It is refused when an earlier phrase always claims a later entry, and when a pattern does not compile or names a missing group. The semantic checks run only after every file passes its schema.
 
-Keys and inputs collide when they match without case, unless both entries are sensitive. Each spec sits beside its loader: `table.SpecFor`, `english.Spec`, `autoallow.Spec` and `bashclean.GrepJSONSpec`.
+Keys and inputs collide when they match without case, unless both entries are sensitive. Each spec sits beside its loader.
 
 ## auto-allow
 

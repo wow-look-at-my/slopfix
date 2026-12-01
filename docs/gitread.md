@@ -7,10 +7,9 @@
 - The index, with the stat data of each entry.
 - Loose objects, and packs through their index. A pack and its index are mapped once. A lookup searches the index in place through its fanout table.
 - Delta chains. Each resolved base goes into a cache with a byte budget, the same budget git gives its own.
-- Refs, packed refs, `FETCH_HEAD`, and revisions with `~`, `^` and `^{type}` suffixes and abbreviated names.
 - Config: the system, global, repository and work tree files, `include.path`, and `GIT_CONFIG_COUNT`.
-- `.gitignore`, `info/exclude`, `core.excludesFile`, `.gitattributes`, `info/attributes` and `core.attributesFile`. Each directory's file loads when a path under it is first asked about. Patterns match through a port of git's `wildmatch`.
-- The environment overrides a hook sees: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR` and `GIT_OBJECT_DIRECTORY`.
+- Each directory's file loads when a path under it is first asked about. Patterns match through a port of git's `wildmatch`.
+- The environment overrides a hook sees.
 
 ## What stays the same across callers
 

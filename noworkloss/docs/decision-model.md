@@ -2,7 +2,7 @@
 
 ## The invariant
 
-Content that exists only in the working tree -- modified but uncommitted, or untracked -- must never be lost by a command the agent runs.
+Content that exists only in the working tree -- modified but uncommitted, or a command the agent runs must never lose untracked --.
 
 Everything else is subordinate to that. Committed work is reachable from the reflog for weeks, so a command that only rewrites committed history is not this plugin's problem.
 
@@ -18,13 +18,13 @@ Commits can come out of it, because a file holds one thing in HEAD, another in t
 
 Content that was uncommitted before the hook ran is committed after it. So `git status` stops reporting the paths it saved. That is the mechanism working rather than a side effect to remove. Everything else must read exactly as it did. A file staged elsewhere keeps its staged blob and its `diff --cached` entry, and no byte on disk moves. `preserve_test.go` pins both halves.
 
-Once that commit exists, the destructive command is safe by construction -- there is nothing left to refuse. The case that still denies is the commit itself failing. Preservation that did not happen must never read as success. A failed `git add`, `write-tree`, `commit-tree` or `update-ref` therefore falls back to the ordinary denial below.
+Once that commit exists, the destructive command is safe by construction -- there is nothing left to refuse. The case that still denies is the commit itself failing. Preservation that did not happen must never read as success.
 
 Hazard classes are deliberately excluded from this and still deny outright: a stash entry, and anything ref-destroying (the whole "reachability, not refusal" family below). Both ask a different question than "is there uncommitted work". Folding a stash pop or a synthesized ref into the same machinery is not worth the complexity here. `preserve_test.go`'s negative controls pin this as a stated boundary, not an oversight to fix later.
 
 A preservation ref is the ONLY copy of what it holds. So it gets the opposite treatment from every other ref-destroying command. `git update-ref -d`, and a force-pushing or deleting `git push` that names one under `refs/no-work-loss/`, are refused unconditionally. That skips the "does it exist somewhere else" question fully, because the ref itself contains the content and the answer is incorrectly yes. `git branch -D` cannot reach this prefix at all: a branch name always resolves under `refs/heads/`.
 
-Destruction and provenance are separate halves. See the provenance section in the top-level CLAUDE.md. A command a provenance rule denies for its own reasons still ends up denied after preservation: `git reset --hard`, `tee`, `truncate`, a truncating redirect. The preservation commit is then a harmless, redundant local artifact, and its notice is never surfaced, because the command never proceeded.
+Destruction and provenance are separate halves. See the provenance section in the top-level CLAUDE.md. A command a provenance rule denies for its own reasons still ends up denied after preservation. The preservation commit is then a harmless, redundant local artifact, and its notice is never surfaced, because the command never proceeded.
 
 ## The incident this was built for
 
@@ -51,7 +51,7 @@ Both are false positives on the safe half of a legitimate command, and both teac
 
 ## Commands that destroy refs: reachability, not refusal
 
-A separate family destroys refs, commits or the reflog rather than working-tree content: `push --force`, a `+refspec`, `branch -D`, `branch -M`, `reflog expire`, `reflog delete`, `update-ref -d`, `filter-branch`, `worktree remove --force`.
+A separate family destroys refs, commits or the reflog rather than working-tree content.
 
 `push --delete` (and a refspec with nothing before its colon) is not in that family: it is refused outright, whether or not the commits survive. The branch is what a pull request, a CI run and a consumer following it by name are attached to. Its deletion ends all three even when every commit lives on elsewhere, and the merge deletes a merged branch by itself.
 
@@ -85,17 +85,17 @@ A force push judged safe is still judged against possibly-stale local knowledge 
 - **`git stash push`, `git commit`, `git add`.** These create recovery. `stash push` is also the suggested fix in most denials, so blocking it will make the guard unescapable.
 - **`git restore --staged`** without `--worktree`: it rewrites the index from HEAD and leaves the file on disk, so the content survives.
 - **Read-only verbs, and unknown verbs.** Only destructive verbs are enumerated. Everything else falls through to allow, so `git status` costs one substring scan and a new git subcommand does not arrive pre-blocked.
-- **Appending.** `>>`, `tee -a`, and `git rm --cached` all leave content in place.
+- **Appending.**
 - **Anything outside a git repository.** There is no uncommitted work to lose, and policing a user's whole filesystem is not this plugin's job.
 
 ## Detection
 
 Substring matching on `git reset --hard` is not sufficient and gives false confidence.
 
-- **Chains.** `&&`, `||`, `;`, `|`, newlines, brace blocks, subshells, `if`/`while`/`for`/`case` bodies, function bodies, and command substitutions. Each is evaluated on its own.
-- **Working directory.** A `cd` is tracked across the sequence, so `cd /other/repo && git reset --hard` is checked against `/other/repo`. The cwd pointer is shared only where the shell shares one: `&&`, `||`, `;` and brace blocks carry a `cd` forward. A pipe stage, a subshell and a conditional body each get a copy. `git -C <path>` and `--work-tree` are applied the same way.
-- **Wrappers.** These all resolve to the same program: `env`, `sudo`, `doas`, `command`, `builtin`, `exec`, `nohup`. So do `nice`, `ionice`, `setsid`, `stdbuf`, `timeout`, `xargs`, a leading `\`, and an absolute path. Value-taking flags are understood. Otherwise `nice -n 10 git reset --hard` leaves `10` where the program must be, and the git behind it is never seen.
-- **Flags.** Short flags are unbundled, so `-fdx`, `-xdf` and `-f -d -x` are the same command. `--flag=value` registers as `--flag`. `--` separates operands.
+- **Chains.** Each is evaluated on its own.
+- **Working directory.** A `cd` is tracked across the sequence, so `cd /other/repo && git reset --hard` is checked against `/other/repo`. The cwd pointer is shared only where the shell shares one. A pipe stage, a subshell and a conditional body each get a copy. `git -C <path>` and `--work-tree` are applied the same way.
+- **Wrappers.** These all resolve to the same program. Value-taking flags are understood. Otherwise `nice -n 10 git reset --hard` leaves `10` where the program must be, and the git behind it is never seen.
+- **Flags.** `--flag=value` registers as `--flag`. `--` separates operands.
 - **Aliases.** Resolved out of `git config --get-regexp '^alias\.'`, including the `!shell` form, which is re-parsed as shell. Builtin verbs skip the lookup fully, since git refuses to let an alias shadow one. Chains resolve. Self-reference terminates at depth 3.
 
 ## Ambiguity resolves to denial
@@ -103,7 +103,6 @@ Substring matching on `git reset --hard` is not sufficient and gives false confi
 Cases produce a denial without a state answer. A destructive verb whose target cannot be identified is what this plugin exists to refuse:
 
 - The command does not parse **and** names a destructive verb. (Unparseable with nothing destructive in it is allowed.)
-- An operand is not statically known -- `rm $TARGET`, `cd $DIR && git reset --hard`, `cd -`.
 - `GIT_DIR` / `GIT_WORK_TREE` / `--git-dir` relocate the repository away from the path words. The target is no longer knowable.
 
 A script FILE the walk follows as a new shell is the exception to all of it. Its variables, its working directory and the text it hands another shell are its own. This hook does not sandbox the programs it starts. A build script names its output from a variable. So an unresolvable operand, an unresolvable working directory and an unreadable inner shell are all out of scope inside one. A path the script names STATICALLY is still judged, so following a file still closes the write-elsewhere-then-run bypass.
@@ -112,7 +111,7 @@ A blocker ABOUT the file, such as one that does not parse, still denies. It desc
 
 ## A redirect has a descriptor as well as a target
 
-Redirect shapes cannot empty a file holding content no git object has. A device target swallows what it is given. `/dev/null`, `/dev/stdout`, `/dev/stderr`, `/dev/tty` and `/dev/fd/*` are all absolute, so no working directory is needed to resolve one. A descriptor other than stdout carries a stream rather than the command's output. The destruction half skips both. The provenance half judges every descriptor, because content reaching a file inside the tree is authored content whichever stream filled it.
+Redirect shapes cannot empty a file holding content no git object has. A device target swallows what it is given. A descriptor other than stdout carries a stream rather than the command's output. The destruction half skips both. The provenance half judges every descriptor, because content reaching a file inside the tree is authored content whichever stream filled it.
 
 So name refuses `git status 2>/dev/null` runs and `echo x 2> tracked.go`.
 
@@ -124,9 +123,9 @@ So if the binary itself is killed or hangs past the harness timeout, the command
 
 ## Cost
 
-The prefilter is a substring scan for `git`, `rm`, `mv`, `>`, `tee`, `truncate`. Anything else returns before a parse and before any subprocess. Repository state is probed at most once per directory per invocation. `--ignored` and `stash list` are fetched only for the verbs that need them.
+The prefilter is a substring scan. Anything else returns before a parse and before any subprocess. Repository state is probed at most once per directory per invocation. `--ignored` and `stash list` are fetched only for the verbs that need them.
 
 ## Interaction with the sibling plugins
 
-- Shell truncation (`>`, `tee`, `truncate -s 0`) is a Bash concern and is handled by this model.
+- Shell truncation is a Bash concern and is handled by this model.
 - **`cleanup-bash-cmds`** rewrites `rm` into `recycler trash`. It does not make `rm` safe on its own: hooks receive the original input, so neither plugin can see the other's rewrite. This plugin therefore evaluates `rm` as written. Where both fire, the deny wins, which is the correct precedence.

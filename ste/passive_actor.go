@@ -269,8 +269,6 @@ func leadsClause(s *syntax.Sentence, first, k int) bool {
 // that mark it, and those markers. A rewrite puts them back around the words
 // it moved. A marker sits outside the span or inside it. This is because the
 // parser answers a word's offsets and a marker's own, never both.
-// `**started**`, `**the gate**` and `__the gate__` each answer their words
-// and their own pair.
 func markOf(source string, from, to int) (string, string) {
 	text := strings.TrimSpace(source[from:to])
 	for _, mark := range []string{"**", "__"} {
