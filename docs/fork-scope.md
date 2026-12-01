@@ -31,6 +31,6 @@ What the list, the API and the fetch said is kept in `slopfix-fork.json` in the 
 - `slopfix fix .` and `check .` skip each file the fork never touched: it is neither read nor written. In a file the fork touched, a repair lands only on a line the fork wrote. A finding counts only on such a line. A repository rule rewrites or deletes only a file the fork wrote whole, and reports the rest.
 - `slopfix fix FILE` on a file the fork never touched does nothing. On a file it touched, only the fork's lines change.
 - The write hook judges the text as it will land. A repair lands only on a line that differs from the base once the write lands. An edit to an inherited line that `slopfix fix` will repair is not refused, because `slopfix fix` leaves that line alone.
-- `commentfix.FixTree`, which go-toolchain runs on every build, keeps to the fork's lines the same way.
+- `slopfix.FixTreeWith`, which go-toolchain runs on every build with the fork's lines in its request, keeps to the fork's lines the same way.
 
 A change is a run of lines a line diff pairs up. It lands when the fork wrote every line it replaces. A run of new lines lands when the fork wrote a line beside it. A fork whose base cannot be read writes nothing: the run fails, and the hook refuses the write.
