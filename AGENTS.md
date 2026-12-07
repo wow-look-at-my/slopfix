@@ -257,6 +257,13 @@ Keys and inputs collide when they match without case, unless both entries are se
 
 [docs/clean-bash.md](docs/clean-bash.md) holds this section.
 
+## A rewrite in auto mode
+
+Auto mode refuses a call whose input a hook changed, and voids each later call of the response. `cmd/automode.go` keeps the merged PreToolUse answer free of `updatedInput` when `permission_mode` is `auto`. Other modes get the rewrite as before.
+
+- A Write or Edit repair that changes only `content` or `new_string` runs as Claude sent it. The repair waits under the temp directory, keyed by `tool_use_id`, and PostToolUse puts it on disk. A repair that cannot land is reported with the `slopfix fix` command.
+- Every other rewrite becomes a refusal that quotes only the changed fields. A field longer than many characters is quoted as the span that changed.
+
 ## What no rule reads
 
 A fenced code block, a table and a heading are data. No rule reads them and no repair reflows them. An HTML entity and an inline code span are masked before a rule sees the text.
