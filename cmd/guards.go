@@ -173,7 +173,10 @@ func dispatch(payload []byte, running set.Set[string], write writeSelection) hoo
 	case eventMessageDisplay:
 		return messageDisplay(payload, serving, write)
 	}
-	results := make([]hookResult, 0, len(serving))
+	results := make([]hookResult, 0, len(serving)+1)
+	if event == eventPostToolUse && running.Contains(writeGuard) {
+		results = append(results, applyDeferred(payload))
+	}
 	for _, g := range serving {
 		results = append(results, g.run(payload, write))
 	}
@@ -190,6 +193,7 @@ func preToolUse(payload []byte, serving []guard, write writeSelection) hookResul
 	}
 	var results []hookResult
 	var updated json.RawMessage
+	original := envelope["tool_input"]
 	for _, g := range serving {
 		res := g.run(payload, write)
 		if res.Code != 0 {
@@ -225,7 +229,7 @@ func preToolUse(payload []byte, serving []guard, write writeSelection) hookResul
 	spec["updatedInput"] = updated
 	out["hookSpecificOutput"] = spec
 	merged.Stdout = encode(out)
-	return merged
+	return inAutoMode(payload, original, updated, merged)
 }
 
 // messageDisplay composes what the reader sees. A guard that rewrites the
