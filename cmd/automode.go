@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -109,7 +110,7 @@ func writeRepair(tool string, before, after map[string]any) (deferredRepair, boo
 	if !ok {
 		return deferredRepair{}, false
 	}
-	for key := range union(before, after) {
+	for _, key := range keysOf(before, after) {
 		if key != field && !reflect.DeepEqual(before[key], after[key]) {
 			return deferredRepair{}, false
 		}
@@ -131,14 +132,7 @@ func writeRepair(tool string, before, after map[string]any) (deferredRepair, boo
 func rewriteRefusal(tool string, before, after map[string]any) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "slopfix changed this %s call. Auto mode refuses a call that a hook changed, so this call did not run. Send it again with this change:", tool)
-	keys := slices.Sorted(func(yield func(string) bool) {
-		for k := range union(before, after) {
-			if !yield(k) {
-				return
-			}
-		}
-	})
-	for _, key := range keys {
+	for _, key := range keysOf(before, after) {
 		old, had := before[key]
 		now, has := after[key]
 		switch {
@@ -188,15 +182,11 @@ func changedSpan(old, now string) (string, string) {
 	return string(a[start:endA]), string(b[start:endB])
 }
 
-func union(a, b map[string]any) map[string]struct{} {
-	keys := map[string]struct{}{}
-	for k := range a {
-		keys[k] = struct{}{}
-	}
-	for k := range b {
-		keys[k] = struct{}{}
-	}
-	return keys
+// keysOf answers the keys of both maps, sorted.
+func keysOf(a, b map[string]any) []string {
+	keys := slices.Concat(slices.Collect(maps.Keys(a)), slices.Collect(maps.Keys(b)))
+	slices.Sort(keys)
+	return slices.Compact(keys)
 }
 
 // repairDir is where the repairs of one session wait for PostToolUse.
