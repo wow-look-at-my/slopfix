@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/wow-look-at-my/slopfix/rules"
+	"github.com/wow-look-at-my/slopfix/table"
 )
 
 // autoCall builds a payload of an event in a permission mode.
@@ -154,4 +158,41 @@ func TestTheWriteGuardInAutoModeSendsNoUpdatedInput(t *testing.T) {
 	assert.NotContains(t, res.Stdout, `"deny"`)
 	_, err := os.Stat(filepath.Join(repairDir("automode-test"), "toolu_w3.json"))
 	assert.NoError(t, err, "the repair waits for PostToolUse")
+}
+
+// The real agent-launch guard, in auto mode, refuses an Explore call with no
+// model and names the model to add.
+func TestAgentLaunchInAutoModeNamesTheModel(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "")
+	payload := autoCall("PreToolUse", "auto", "Agent", "toolu_a1", map[string]any{"prompt": "Find the hook.", "subagent_type": "Explore", "description": "find"})
+	spec := specOf(t, guarded(t, payload, "agent-launch"))
+	assert.Equal(t, "deny", spec["permissionDecision"])
+	assert.Nil(t, spec["updatedInput"])
+	reason := spec["permissionDecisionReason"].(string)
+	assert.Contains(t, reason, "- add `model`: \"haiku\"")
+	assert.NotContains(t, reason, "Find the hook.", "an unchanged field is not quoted")
+
+	again := autoCall("PreToolUse", "auto", "Agent", "toolu_a2", map[string]any{"prompt": "Find the hook.", "subagent_type": "Explore", "description": "find", "model": "haiku"})
+	assert.Empty(t, guarded(t, again, "agent-launch").Stdout, "the call sent again with the change runs")
+}
+
+// The real laziness guard, in auto mode, refuses each prompt it repairs. The
+// refusal holds the repaired prompt, or the changed span of a long one.
+func TestLazinessInAutoModeQuotesTheRepair(t *testing.T) {
+	for _, c := range table.MustLoad(rules.FS, "laziness-tool").Tests {
+		if c.Out == c.In || c.Out == "" {
+			continue
+		}
+		payload := autoCall("PreToolUse", "auto", "Agent", "toolu_l1", map[string]any{"prompt": c.In, "subagent_type": "Explore", "model": "haiku"})
+		spec := specOf(t, guarded(t, payload, "laziness"))
+		assert.Equal(t, "deny", spec["permissionDecision"], c.In)
+		assert.Nil(t, spec["updatedInput"], c.In)
+		reason := spec["permissionDecisionReason"].(string)
+		if len(c.Out) <= fullValueCap {
+			assert.Contains(t, reason, quote(c.Out), c.In)
+			continue
+		}
+		from, to := changedSpan(c.In, c.Out)
+		assert.Contains(t, reason, fmt.Sprintf("replace %q with %q", from, to), c.In)
+	}
 }
