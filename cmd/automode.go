@@ -159,11 +159,13 @@ func rewriteRefusal(tool string, before, after map[string]any) string {
 
 // quote shows a value exactly, as JSON.
 func quote(v any) string {
-	data, err := json.Marshal(v)
-	if err != nil {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
 		return fmt.Sprint(v)
 	}
-	return string(data)
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // changedSpan answers the part of old that differs from now, and what takes

@@ -81,6 +81,13 @@ func TestAnAddedKeyIsNamed(t *testing.T) {
 	assert.Contains(t, reason, "- add `model`: \"haiku\"")
 }
 
+// A shell redirect is quoted as the model must type it, not as a JSON escape.
+func TestARefusalQuotesARedirectAsTyped(t *testing.T) {
+	reason := rewriteRefusal("Bash", map[string]any{"command": "a 2>&1 | tail"}, map[string]any{"command": "a > b && c < d"})
+	assert.Contains(t, reason, `"a > b && c < d"`)
+	assert.NotContains(t, reason, `>`)
+}
+
 // A Write repair in auto mode goes out with no updatedInput, and PostToolUse
 // puts the repair on disk.
 func TestAWriteRepairInAutoModeLandsAfterTheWrite(t *testing.T) {
