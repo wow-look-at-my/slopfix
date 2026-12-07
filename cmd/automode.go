@@ -69,11 +69,11 @@ func inAutoMode(payload []byte, original, updated json.RawMessage, merged hookRe
 		if err := saveRepair(call, repair); err == nil {
 			return withoutRewrite(merged, "")
 		} else {
-			return withoutRewrite(merged, refusal(call.ToolName, before, after)+
+			return withoutRewrite(merged, rewriteRefusal(call.ToolName, before, after)+
 				fmt.Sprintf("\n(slopfix could not keep the repair for after the write: %v)", err))
 		}
 	}
-	return withoutRewrite(merged, refusal(call.ToolName, before, after))
+	return withoutRewrite(merged, rewriteRefusal(call.ToolName, before, after))
 }
 
 // withoutRewrite drops updatedInput from the answer. A non-empty reason makes
@@ -127,8 +127,8 @@ func writeRepair(tool string, before, after map[string]any) (deferredRepair, boo
 	return deferredRepair{Tool: tool, Path: path, Original: from, Repaired: to, ReplaceAll: all}, true
 }
 
-// refusal says what changed, so the model can send the call again with it.
-func refusal(tool string, before, after map[string]any) string {
+// rewriteRefusal says what changed, so the model can send the call again with it.
+func rewriteRefusal(tool string, before, after map[string]any) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "slopfix changed this %s call. Auto mode refuses a call that a hook changed, so this call did not run. Send it again with this change:", tool)
 	keys := slices.Sorted(func(yield func(string) bool) {

@@ -70,14 +70,14 @@ func TestALongFieldIsQuotedAsTheChangedSpan(t *testing.T) {
 	long := strings.Repeat("keep this. ", 60)
 	before := map[string]any{"prompt": long + "Want me to fix it? " + long}
 	after := map[string]any{"prompt": long + long}
-	reason := refusal("Agent", before, after)
+	reason := rewriteRefusal("Agent", before, after)
 	assert.Contains(t, reason, `replace "Want me to fix it? " with ""`)
 	assert.Less(t, len(reason), 400)
 }
 
 // A key the rewrite adds is named with its value.
 func TestAnAddedKeyIsNamed(t *testing.T) {
-	reason := refusal("Agent", map[string]any{"prompt": "p"}, map[string]any{"prompt": "p", "model": "haiku"})
+	reason := rewriteRefusal("Agent", map[string]any{"prompt": "p"}, map[string]any{"prompt": "p", "model": "haiku"})
 	assert.Contains(t, reason, "- add `model`: \"haiku\"")
 }
 
