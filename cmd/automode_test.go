@@ -85,7 +85,7 @@ func TestAnAddedKeyIsNamed(t *testing.T) {
 func TestARefusalQuotesARedirectAsTyped(t *testing.T) {
 	reason := rewriteRefusal("Bash", map[string]any{"command": "a 2>&1 | tail"}, map[string]any{"command": "a > b && c < d"})
 	assert.Contains(t, reason, `"a > b && c < d"`)
-	assert.NotContains(t, reason, `>`)
+	assert.NotContains(t, reason, `\u00`+"3e")
 }
 
 // A Write repair in auto mode goes out with no updatedInput, and PostToolUse
