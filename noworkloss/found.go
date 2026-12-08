@@ -388,16 +388,6 @@ var foundOutput = regexp.MustCompile(`(?m)^(?:\s*(?:modified|deleted|new file|re
 // showsFoundWork reports output that showed found work.
 func showsFoundWork(output string) bool { return foundOutput.MatchString(output) }
 
-// GitlinkDrop answers command without the git add operands that would record an
-// undeclared gitlink: the rewrite that PreToolUse gives. It has no side effect.
-func GitlinkDrop(command, cwd string) string {
-	_, trig := foundCommand(command, cwd)
-	if len(trig.dropOperands) == 0 {
-		return command
-	}
-	return dropWords(command, trig.dropOperands)
-}
-
 // dropWords removes each named operand from a command, where it stands as a whole word.
 func dropWords(command string, words []string) string {
 	for _, w := range words {

@@ -263,7 +263,6 @@ Auto mode refuses a call whose input a hook changed, and voids each later call o
 
 - A Write or Edit repair that changes only `content` or `new_string` runs as Claude sent it. The repair waits under the temp directory, keyed by `tool_use_id`, and PostToolUse puts it on disk. A repair that cannot land is reported with the `slopfix fix` command.
 - A Bash rewrite that only reshapes the command (`cmd/passthrough.go` lists the form rules) runs as written, with a note for the next call.
-- A Bash rewrite that a plugin PATH shim covers runs as written. The shim calls `slopfix shim`. That command applies the same clean-bash and no-work-loss code and execs the result. The covered rewrites are the recycle rules, `docker compose restart` and the gitlink drop.
 - An agent-launch or laziness rewrite runs as written, with a note. On SubagentStart, laziness gives the subagent its rule.
 - Every other rewrite becomes a refusal that quotes only the changed fields. A field longer than many characters is quoted as the span that changed.
 

@@ -216,20 +216,11 @@ func TestAFormOnlyBashRewriteRunsWithANote(t *testing.T) {
 	assert.Contains(t, spec["additionalContext"], "ran as you wrote it")
 }
 
-// An rm runs as written when the plugin's rm shim carries out the recycle,
-// and says nothing. With no shim it stays a refusal.
-func TestAnRmRunsAsWrittenOnlyWhenTheShimIsThere(t *testing.T) {
+// An rm rewrite changes what the command does, so in auto mode it stays a
+// refusal that names the new command.
+func TestAnRmRewriteInAutoModeIsARefusal(t *testing.T) {
 	payload := autoCall("PreToolUse", "auto", "Bash", "toolu_b2", map[string]any{"command": "rm -rf build"})
-
-	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
-	assert.Equal(t, "deny", specOf(t, guarded(t, payload, "clean-bash"))["permissionDecision"])
-
-	root := t.TempDir()
-	bin := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "bin"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "bin", "rm"), []byte("#!/bin/sh\n"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "recycler"), []byte("#!/bin/sh\n"), 0o755))
-	t.Setenv("CLAUDE_PLUGIN_ROOT", root)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	assert.Empty(t, guarded(t, payload, "clean-bash").Stdout)
+	spec := specOf(t, guarded(t, payload, "clean-bash"))
+	assert.Equal(t, "deny", spec["permissionDecision"])
+	assert.Contains(t, spec["permissionDecisionReason"], "recycler trash build")
 }
