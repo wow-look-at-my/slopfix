@@ -36,6 +36,7 @@ const (
 	eventSessionStart      = "SessionStart"
 	eventStop              = "Stop"
 	eventMessageDisplay    = "MessageDisplay"
+	eventSubagentStart     = "SubagentStart"
 )
 
 // hookResult is what a guard answers: the stdout, the stderr and the exit code
@@ -77,7 +78,12 @@ var guards = []guard{
 	{name: "auto-allow", events: []string{eventPreToolUse, eventPermissionRequest}, run: reader(func(r *strings.Reader) hookResult { return hookResult(autoallow.Run(r)) })},
 	{name: "busy-poll", events: []string{eventPreToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(busypoll.Run(r)) })},
 	{name: "md-budget", events: []string{eventSessionStart, eventPostToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(mdbudget.Run(r)) })},
-	{name: "laziness", events: []string{eventPreToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(laziness.Run(r, repairPunt)) })},
+	{name: "laziness", events: []string{eventPreToolUse, eventStop, eventSubagentStart}, run: func(payload []byte, _ writeSelection) hookResult {
+		if eventOf(payload) == eventSubagentStart {
+			return subagentNote(payload)
+		}
+		return hookResult(laziness.Run(strings.NewReader(string(payload)), repairPunt))
+	}},
 	{name: "agent-launch", events: []string{eventPreToolUse}, run: reader(func(r *strings.Reader) hookResult { return hookResult(agentlaunch.Run(r)) })},
 	{name: "link-refs", events: []string{eventMessageDisplay}, run: reader(func(r *strings.Reader) hookResult { return hookResult(linkrefs.Run(r)) })},
 	{name: "blame-language", events: []string{eventMessageDisplay}, run: reader(func(r *strings.Reader) hookResult { return hookResult(blamelanguage.Run(r)) })},

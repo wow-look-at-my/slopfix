@@ -29,6 +29,7 @@ var toolUseID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 // callInfo is the part of a PreToolUse or PostToolUse payload this file reads.
 type callInfo struct {
+	Cwd            string `json:"cwd"`
 	SessionID      string `json:"session_id"`
 	PermissionMode string `json:"permission_mode"`
 	ToolName       string `json:"tool_name"`
@@ -48,12 +49,13 @@ type deferredRepair struct {
 // inAutoMode answers the rewrite for auto mode. Outside auto mode the rewrite
 // goes out as it is, because no other mode refuses it.
 //
-// A write repair that changes only the written text goes out with no
-// updatedInput. PostToolUse then puts the repair on disk, and Claude Code
-// re-reads the file for the next Edit. Every other rewrite becomes a refusal
-// that quotes only what changed: unlike the refusal auto mode gives. It does
-// not quote the whole input, and it does not void the other calls of the
-// response.
+// No answer in auto mode carries updatedInput, so auto mode never refuses the
+// call for a change:
+//   - A write repair that changes only the written text lets the write run.
+//     PostToolUse then puts the repair on disk.
+//   - A rewrite that the run itself covers, or that changes only the form of
+//     a call, lets the call run as written, with a note for the next call.
+//   - Any other rewrite becomes a refusal that quotes only what changed.
 func inAutoMode(payload []byte, original, updated json.RawMessage, merged hookResult) hookResult {
 	var call callInfo
 	if json.Unmarshal(payload, &call) != nil || call.PermissionMode != "auto" {
@@ -67,14 +69,42 @@ func inAutoMode(payload []byte, original, updated json.RawMessage, merged hookRe
 		return withoutRewrite(merged, "")
 	}
 	if repair, ok := writeRepair(call.ToolName, before, after); ok {
-		if err := saveRepair(call, repair); err == nil {
+		err := saveRepair(call, repair)
+		if err == nil {
 			return withoutRewrite(merged, "")
-		} else {
-			return withoutRewrite(merged, rewriteRefusal(call.ToolName, before, after)+
-				fmt.Sprintf("\n(slopfix could not keep the repair for after the write: %v)", err))
 		}
+		return withoutRewrite(merged, rewriteRefusal(call.ToolName, before, after)+
+			fmt.Sprintf("\n(slopfix could not keep the repair for after the write: %v)", err))
+	}
+	if note, ok := passThrough(call, before, after); ok {
+		return withNote(merged, note)
 	}
 	return withoutRewrite(merged, rewriteRefusal(call.ToolName, before, after))
+}
+
+// withNote lets the call run as written and tells the model what slopfix
+// would have changed. An empty note says nothing.
+func withNote(merged hookResult, note string) hookResult {
+	out := withoutRewrite(merged, "")
+	if note == "" {
+		return out
+	}
+	decoded := decode(out.Stdout)
+	if decoded == nil {
+		decoded = map[string]any{}
+	}
+	spec, _ := decoded["hookSpecificOutput"].(map[string]any)
+	if spec == nil {
+		spec = map[string]any{"hookEventName": eventPreToolUse}
+	}
+	if prior, _ := spec["additionalContext"].(string); prior != "" {
+		note = prior + "\n\n" + note
+	}
+	spec["additionalContext"] = note
+	decoded["hookSpecificOutput"] = spec
+	delete(decoded, "suppressOutput")
+	out.Stdout = encode(decoded)
+	return out
 }
 
 // withoutRewrite drops updatedInput from the answer. A non-empty reason makes
@@ -94,11 +124,15 @@ func withoutRewrite(merged hookResult, reason string) hookResult {
 		spec["permissionDecisionReason"] = reason
 		delete(out, "suppressOutput")
 	}
-	if len(spec) == 1 && len(out) == 1 {
+	out["hookSpecificOutput"] = spec
+	if len(spec) == 1 {
+		delete(out, "hookSpecificOutput")
+		delete(out, "suppressOutput")
+	}
+	if len(out) == 0 {
 		merged.Stdout = ""
 		return merged
 	}
-	out["hookSpecificOutput"] = spec
 	merged.Stdout = encode(out)
 	return merged
 }

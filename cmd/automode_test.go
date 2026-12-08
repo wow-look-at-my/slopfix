@@ -160,39 +160,76 @@ func TestTheWriteGuardInAutoModeSendsNoUpdatedInput(t *testing.T) {
 	assert.NoError(t, err, "the repair waits for PostToolUse")
 }
 
-// The real agent-launch guard, in auto mode, refuses an Explore call with no
-// model and names the model to add.
-func TestAgentLaunchInAutoModeNamesTheModel(t *testing.T) {
+// The real agent-launch guard, in auto mode, lets an Explore call with no model
+// run and names the model for the next call.
+func TestAgentLaunchInAutoModeRunsAndNamesTheModel(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "")
 	payload := autoCall("PreToolUse", "auto", "Agent", "toolu_a1", map[string]any{"prompt": "Find the hook.", "subagent_type": "Explore", "description": "find"})
 	spec := specOf(t, guarded(t, payload, "agent-launch"))
-	assert.Equal(t, "deny", spec["permissionDecision"])
+	assert.Nil(t, spec["permissionDecision"])
 	assert.Nil(t, spec["updatedInput"])
-	reason := spec["permissionDecisionReason"].(string)
-	assert.Contains(t, reason, "- add `model`: \"haiku\"")
-	assert.NotContains(t, reason, "Find the hook.", "an unchanged field is not quoted")
-
-	again := autoCall("PreToolUse", "auto", "Agent", "toolu_a2", map[string]any{"prompt": "Find the hook.", "subagent_type": "Explore", "description": "find", "model": "haiku"})
-	assert.Empty(t, guarded(t, again, "agent-launch").Stdout, "the call sent again with the change runs")
+	note := spec["additionalContext"].(string)
+	assert.Contains(t, note, "ran as you wrote it")
+	assert.Contains(t, note, "- add `model`: \"haiku\"")
+	assert.NotContains(t, note, "Find the hook.", "an unchanged field is not quoted")
 }
 
-// The real laziness guard, in auto mode, refuses each prompt it repairs. The
-// refusal holds the repaired prompt, or the changed span of a long one.
-func TestLazinessInAutoModeQuotesTheRepair(t *testing.T) {
+// The real laziness guard, in auto mode, lets each prompt it repairs run. The
+// note holds the repaired prompt, or the changed span of a long one.
+func TestLazinessInAutoModeRunsAndNotesTheRepair(t *testing.T) {
 	for _, c := range table.MustLoad(rules.FS, "laziness-tool").Tests {
 		if c.Out == c.In || c.Out == "" {
 			continue
 		}
 		payload := autoCall("PreToolUse", "auto", "Agent", "toolu_l1", map[string]any{"prompt": c.In, "subagent_type": "Explore", "model": "haiku"})
 		spec := specOf(t, guarded(t, payload, "laziness"))
-		assert.Equal(t, "deny", spec["permissionDecision"], c.In)
+		assert.Nil(t, spec["permissionDecision"], c.In)
 		assert.Nil(t, spec["updatedInput"], c.In)
-		reason := spec["permissionDecisionReason"].(string)
+		note := spec["additionalContext"].(string)
 		if len(c.Out) <= fullValueCap {
-			assert.Contains(t, reason, quote(c.Out), c.In)
+			assert.Contains(t, note, quote(c.Out), c.In)
 			continue
 		}
 		from, to := changedSpan(c.In, c.Out)
-		assert.Contains(t, reason, fmt.Sprintf("replace %q with %q", from, to), c.In)
+		assert.Contains(t, note, fmt.Sprintf("replace %q with %q", from, to), c.In)
 	}
+}
+
+// A subagent in auto mode gets the laziness rule as context. Other modes cut
+// the sentences from the prompt, so they get nothing.
+func TestASubagentInAutoModeGetsTheLazinessRule(t *testing.T) {
+	payload := envelope(map[string]any{"hook_event_name": "SubagentStart", "permission_mode": "auto", "session_id": "s", "agent_type": "Explore"})
+	spec := specOf(t, guarded(t, payload, "laziness"))
+	assert.Equal(t, subagentRule, spec["additionalContext"])
+
+	other := envelope(map[string]any{"hook_event_name": "SubagentStart", "permission_mode": "default", "session_id": "s", "agent_type": "Explore"})
+	assert.Empty(t, guarded(t, other, "laziness").Stdout)
+}
+
+// A command that clean-bash only reshapes runs as written, with a note.
+func TestAFormOnlyBashRewriteRunsWithANote(t *testing.T) {
+	payload := autoCall("PreToolUse", "auto", "Bash", "toolu_b1", map[string]any{"command": "go build ./... 2>&1 | tail -5"})
+	res := guarded(t, payload, "clean-bash")
+	spec := specOf(t, res)
+	assert.Nil(t, spec["permissionDecision"])
+	assert.Nil(t, spec["updatedInput"])
+	assert.Contains(t, spec["additionalContext"], "ran as you wrote it")
+}
+
+// An rm runs as written when the plugin's rm shim carries out the recycle,
+// and says nothing. With no shim it stays a refusal.
+func TestAnRmRunsAsWrittenOnlyWhenTheShimIsThere(t *testing.T) {
+	payload := autoCall("PreToolUse", "auto", "Bash", "toolu_b2", map[string]any{"command": "rm -rf build"})
+
+	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
+	assert.Equal(t, "deny", specOf(t, guarded(t, payload, "clean-bash"))["permissionDecision"])
+
+	root := t.TempDir()
+	bin := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "bin"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "bin", "rm"), []byte("#!/bin/sh\n"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "recycler"), []byte("#!/bin/sh\n"), 0o755))
+	t.Setenv("CLAUDE_PLUGIN_ROOT", root)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	assert.Empty(t, guarded(t, payload, "clean-bash").Stdout)
 }
