@@ -13,6 +13,7 @@ import (
 
 	"github.com/wow-look-at-my/go-containers/set"
 	"github.com/wow-look-at-my/slopfix/bashclean"
+	"github.com/wow-look-at-my/slopfix/noworkloss"
 )
 
 // formRules are the clean-bash rules that change only how a command shows its
@@ -23,7 +24,16 @@ var formRules = set.Of(
 )
 
 // shimRules are the clean-bash rules that the plugin's PATH shims carry out when the command runs.
-var shimRules = map[string]string{"rm_recycle": "rm"}
+var shimRules = map[string]string{
+	"rm_recycle":             "rm",
+	"find_delete_recycle":    "find",
+	"truncate_recycle":       "truncate",
+	"git_rm_recycle":         "git",
+	"docker_compose_restart": "docker",
+}
+
+// recycleRules hand their targets to recycler, so their shim needs it installed.
+var recycleRules = set.Of("rm_recycle", "find_delete_recycle", "truncate_recycle", "git_rm_recycle")
 
 // agentFields are the Agent and SendMessage fields whose change a note can
 // carry to the next call.
@@ -60,13 +70,23 @@ func bashPassThrough(call callInfo, before, after map[string]any) (string, bool)
 	command, _ := before["command"].(string)
 	rewritten, _ := after["command"].(string)
 	res := bashclean.TransformIn(command, call.Cwd)
-	if res.Denied || !res.Changed || res.Command != rewritten {
+	if res.Denied {
 		return "", false
+	}
+	cleaned := command
+	if res.Changed {
+		cleaned = res.Command
+	}
+	if cleaned != rewritten {
+		// no-work-loss changed the command too. Only its git add rewrite has a shim.
+		if noworkloss.GitlinkDrop(cleaned, call.Cwd) != rewritten || !shimActive("git", false) {
+			return "", false
+		}
 	}
 	shimOnly := true
 	for _, rule := range res.Rules {
 		if tool, ok := shimRules[rule]; ok {
-			if !shimActive(tool) {
+			if !shimActive(tool, recycleRules.Contains(rule)) {
 				return "", false
 			}
 			continue
@@ -82,15 +102,18 @@ func bashPassThrough(call callInfo, before, after map[string]any) (string, bool)
 	return nextTime(call.ToolName, before, after), true
 }
 
-// shimActive answers whether the plugin's shim for tool is on the Bash PATH and
-// the program it hands the call to is installed.
-func shimActive(tool string) bool {
+// shimActive answers whether the plugin's shim for tool is on the Bash PATH. A
+// shim that recycles also needs recycler installed.
+func shimActive(tool string, recycles bool) bool {
 	root := os.Getenv("CLAUDE_PLUGIN_ROOT")
 	if root == "" {
 		return false
 	}
 	if info, err := os.Stat(filepath.Join(root, "bin", tool)); err != nil || info.Mode().Perm()&0o111 == 0 {
 		return false
+	}
+	if !recycles {
+		return true
 	}
 	_, err := exec.LookPath("recycler")
 	return err == nil
