@@ -21,7 +21,8 @@ func TestTheShimRewritesAsTheHookDoes(t *testing.T) {
 		{"rm", []string{"-rf", "build"}, "recycler trash build"},
 		{"rm", []string{"a b"}, "recycler trash 'a b'"},
 		{"find", []string{".", "-name", "*.o", "-delete"}, "find . -name '*.o' -exec recycler trash {} +"},
-		{"docker", []string{"compose", "restart", "web"}, "docker compose up -d --force-recreate web"},	}
+		{"docker", []string{"compose", "restart", "web"}, "docker compose up -d --force-recreate web"},
+	}
 	for _, c := range cases {
 		command, err := quoteCommand(c.tool, c.args)
 		require.NoError(t, err)
