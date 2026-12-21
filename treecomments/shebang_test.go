@@ -40,6 +40,25 @@ func TestAMarkerBelowTheTopLineStaysAComment(t *testing.T) {
 	assert.Len(t, Extract("run.sh", src), 2)
 }
 
+// A file can hold a whole script in a block. The interpreter line of that
+// script is below the top line and past the left edge. It is still no
+// comment: the run beneath it stands alone.
+func TestTheShebangOfAScriptInsideAFileIsNotAComment(t *testing.T) {
+	src := testTheShebangOfAScriptInsideAFileIsNotACommentDats
+
+	got := Extract("stub.dats", src)
+	require.Len(t, got, 1)
+	assert.Equal(t, "# Stands for git. A clone fails as a network does.", got[0].Text)
+	assert.Equal(t, 7, got[0].Line)
+
+	runs := Runs("stub.dats", src)
+	require.Len(t, runs, 1)
+	assert.Len(t, runs[0], 1)
+}
+
+//go:embed testdata/test-the-shebang-of-a-script-inside-a-file-is-not-a-comment.dats
+var testTheShebangOfAScriptInsideAFileIsNotACommentDats string
+
 //go:embed testdata/test-the-shebang-is-not-a-comment.sh
 var testTheShebangIsNotACommentSh string
 

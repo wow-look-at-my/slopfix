@@ -327,15 +327,19 @@ func parse(language *ts.Language, src string) (root ts.Node, parsed bool) {
 // A repair that reflows the run beneath it welds the earliest sentence onto
 // the interpreter.
 func dropShebang(comments []Comment) []Comment {
-	if len(comments) == 0 {
-		return comments
+	out := comments[:0:0]
+	for i, c := range comments {
+		top := i == 0 && c.Line == 1 && c.Col == 0 && strings.HasPrefix(c.Text, "#!")
+		if c.Lines == 1 && (top || insideShebang.MatchString(c.Text)) {
+			continue
+		}
+		out = append(out, c)
 	}
-	head := comments[0]
-	if head.Line != 1 || head.Col != 0 || head.Lines != 1 || !strings.HasPrefix(head.Text, "#!") {
-		return comments
-	}
-	return comments[1:]
+	return out
 }
+
+// insideShebang matches the interpreter line of a script that another file holds in a block.
+var insideShebang = regexp.MustCompile(`^#!\s*/\S`)
 
 // dropCgoPreamble removes the comment group cgo reads as C source.
 func dropCgoPreamble(root ts.Node, src string, comments []Comment) []Comment {
