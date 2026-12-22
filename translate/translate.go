@@ -53,7 +53,7 @@ func setting(name, fallback string) string {
 // must show the text it already has.
 func Text(message string) (string, error) {
 	masked, blocks := maskBlocks(message)
-	out, err := ask("<message>\n" + masked + "\n</message>\n", callTimeout)
+	out, err := ask("<message>\n"+masked+"\n</message>\n", callTimeout)
 	if err != nil {
 		return "", err
 	}
