@@ -131,6 +131,9 @@ type row struct {
 // a column of names. A column of names holds only such cells, and members in
 // half of them or more. A cell of members in a column of descriptions is the
 // description of its row, so the row stays.
+//
+// A row with more than one filled cell maps one thing to another, such as an
+// operator to its signature. That relation is content, so the row stays.
 func tableRows(lines []string, starts []int, t [2]int) []row {
 	type cell struct {
 		col, names int
@@ -169,7 +172,7 @@ func tableRows(lines []string, starts []int, t [2]int) []row {
 		i := t[0] + 2 + n
 		r := row{line: i}
 		for _, ce := range rowCells {
-			if !nameCol[ce.col] {
+			if !nameCol[ce.col] || len(rowCells) > 1 {
 				r.names = 0
 				break
 			}

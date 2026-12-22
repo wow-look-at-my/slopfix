@@ -24,6 +24,7 @@ func init() {
 			{Name: "a list of statements is prose", Path: "x.md", Text: embeddedMd2, Unchanged: true},
 			{Name: "a table that describes each row is content", Path: "x.md", Text: embeddedMd3, Unchanged: true},
 			{Name: "a reference table is content", Path: "x.md", Text: embeddedTableReference, Unchanged: true},
+			{Name: "a table that maps a name to a name is content", Path: "x.md", Text: embeddedTableMapping, Unchanged: true},
 			{Name: "a fence is content, not a list", Path: "x.md", Text: embeddedMd4, Unchanged: true},
 			{Name: "a list of items of several sentences is prose", Path: "x.md", Text: embeddedProseItems, Unchanged: true},
 			{Name: "a table of names goes", Path: "x.md", Text: embeddedTableNames, Want: listKept},
@@ -121,6 +122,9 @@ var embeddedTableNames string
 
 //go:embed testdata/inventory-table-reference.md
 var embeddedTableReference string
+
+//go:embed testdata/inventory-table-mapping.md
+var embeddedTableMapping string
 
 //go:embed testdata/inventory-table-mixed.md
 var embeddedTableMixed string
