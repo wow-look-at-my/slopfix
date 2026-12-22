@@ -15,8 +15,6 @@ import (
 	"github.com/wow-look-at-my/slopfix"
 	"github.com/wow-look-at-my/slopfix/agentlaunch"
 	"github.com/wow-look-at-my/slopfix/askproperly"
-	"github.com/wow-look-at-my/slopfix/autoallow"
-	"github.com/wow-look-at-my/slopfix/bashclean"
 	"github.com/wow-look-at-my/slopfix/blamelanguage"
 	"github.com/wow-look-at-my/slopfix/busypoll"
 	"github.com/wow-look-at-my/slopfix/forkscope"
@@ -25,6 +23,7 @@ import (
 	"github.com/wow-look-at-my/slopfix/mdbudget"
 	"github.com/wow-look-at-my/slopfix/noworkloss"
 	"github.com/wow-look-at-my/slopfix/rustfmt"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"github.com/wow-look-at-my/slopfix/twelvehour"
 )
 
@@ -68,13 +67,13 @@ const writeGuard = "write"
 // The Bash rewrite runs first, so each later guard judges the command that
 // will run.
 var guards = []guard{
-	{name: "clean-bash", events: []string{eventPreToolUse}, run: reader(func(r *strings.Reader) hookResult { return hookResult(bashclean.Run(r)) })},
+	{name: "clean-bash", events: []string{eventPreToolUse}, run: reader(func(r *strings.Reader) hookResult { return hookResult(terminal.RunClean(r)) })},
 	{name: writeGuard, events: []string{eventPreToolUse}, run: func(payload []byte, write writeSelection) hookResult {
 		return hookResult{Stdout: judge(payload, write.rules, write.ids, write.forks)}
 	}},
 	{name: "no-work-loss", events: []string{eventPreToolUse, eventPostToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(noworkloss.Run(r)) })},
 	{name: "rustfmt", events: []string{eventPreToolUse, eventPostToolUse}, run: reader(func(r *strings.Reader) hookResult { return hookResult(rustfmt.Run(r)) })},
-	{name: "auto-allow", events: []string{eventPreToolUse, eventPermissionRequest}, run: reader(func(r *strings.Reader) hookResult { return hookResult(autoallow.Run(r)) })},
+	{name: "auto-allow", events: []string{eventPreToolUse, eventPermissionRequest}, run: reader(func(r *strings.Reader) hookResult { return hookResult(terminal.RunPermission(r)) })},
 	{name: "busy-poll", events: []string{eventPreToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(busypoll.Run(r)) })},
 	{name: "md-budget", events: []string{eventSessionStart, eventPostToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(mdbudget.Run(r)) })},
 	{name: "laziness", events: []string{eventPreToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(laziness.Run(r, repairPunt)) })},

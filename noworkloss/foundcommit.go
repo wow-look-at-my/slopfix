@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -132,7 +133,7 @@ func commitFound(root, session string, depth int) []foundResult {
 		return out
 	}
 	var unpushed set.Set[string]
-	if depth < maxScriptDepth {
+	if depth < terminal.MaxScriptDepth {
 		for _, sub := range submodules(root) {
 			dir := filepath.Join(root, sub)
 			if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {

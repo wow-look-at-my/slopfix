@@ -2,7 +2,7 @@
 // drops, the phrasings it swaps, the shapes it rewrites, and the phrases it
 // refuses to touch.
 //
-// The table is XML rather than Go, the same way autoallow carries its rules.
+// The table is XML rather than Go, the same way the terminal package carries its rules.
 // Adding a rule is a single-line edit somebody can make without reading Go.
 package english
 

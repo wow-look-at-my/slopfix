@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/wow-look-at-my/slopfix/bashclean"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // readPlanInput is what the plugin's tool.call module sends for one Bash call.
@@ -31,9 +31,9 @@ func init() {
 			if err := json.NewDecoder(cmd.InOrStdin()).Decode(&in); err != nil {
 				return fmt.Errorf("read-plan: stdin is not a {command, cwd} object: %w", err)
 			}
-			plan := bashclean.PlanRead(in.Command, in.Cwd)
+			plan := terminal.PlanRead(in.Command, in.Cwd)
 			if plan == nil {
-				plan = &bashclean.ReadPlan{}
+				plan = &terminal.ReadPlan{}
 			}
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(plan)
 		},

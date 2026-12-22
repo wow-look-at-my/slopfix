@@ -2,6 +2,7 @@ package noworkloss
 
 import (
 	"github.com/stretchr/testify/require"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"path/filepath"
 	"testing"
 )
@@ -41,12 +42,12 @@ func TestScratchScriptWritesAllowsTheSessionScratchpad(t *testing.T) {
 	root := t.TempDir()
 	pad := filepath.Join("/tmp", "claude-0", "proj", "sess", "scratchpad")
 
-	arg := func(p string) []word { return []word{{text: p, static: true}} }
+	arg := func(p string) []terminal.Word { return []terminal.Word{{Text: p, Static: true}} }
 
-	w := scratchScriptWrites(segment{cwd: root}, "node", arg(filepath.Join(pad, "gen.mjs")), []string{root})
+	w := scratchScriptWrites(terminal.Segment{Cwd: root}, "node", arg(filepath.Join(pad, "gen.mjs")), []string{root})
 	require.Equal(t, 0, len(w))
 
-	w = scratchScriptWrites(segment{cwd: root}, "node", arg("/tmp/gen.mjs"), []string{root})
+	w = scratchScriptWrites(terminal.Segment{Cwd: root}, "node", arg("/tmp/gen.mjs"), []string{root})
 	require.NotEqual(t, 0, len(w))
 
 }

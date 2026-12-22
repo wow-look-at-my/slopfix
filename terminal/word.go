@@ -1,0 +1,83 @@
+// Package terminal reads, judges and rewrites the shell commands a session runs.
+//
+// Every guard that looks at a command reads it here. A guard keeps its own
+// verdict: no-work-loss fails closed and auto-allow fails open.
+package terminal
+
+import (
+	"path/filepath"
+	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
+)
+
+// Word is an argv element. Static is false when a part could expand to
+// anything, so a non-static word is unknown.
+type Word struct {
+	Text   string
+	Static bool
+}
+
+// WordText renders a syntax word. An unresolvable part contributes nothing to
+// Text and clears Static.
+func WordText(wd *syntax.Word) Word {
+	if wd == nil {
+		return Word{Static: true}
+	}
+	var b strings.Builder
+	static := true
+	for _, p := range wd.Parts {
+		switch x := p.(type) {
+		case *syntax.Lit:
+			b.WriteString(x.Value)
+		case *syntax.SglQuoted:
+			b.WriteString(x.Value)
+		case *syntax.DblQuoted:
+			for _, dp := range x.Parts {
+				if lit, ok := dp.(*syntax.Lit); ok {
+					b.WriteString(lit.Value)
+					continue
+				}
+				static = false
+			}
+		default:
+			static = false
+		}
+	}
+	return Word{Text: b.String(), Static: static}
+}
+
+// Words renders a whole argument list.
+func Words(args []*syntax.Word) []Word {
+	out := make([]Word, 0, len(args))
+	for _, a := range args {
+		out = append(out, WordText(a))
+	}
+	return out
+}
+
+func CommandName(t string) string {
+	t = strings.TrimPrefix(t, `\`)
+	if t == "" {
+		return ""
+	}
+	return filepath.Base(t)
+}
+
+// MatchesProgram reports whether a resolved name is the named program. A
+// trailing version is the same program, so "python" covers every versioned
+// spelling of it without listing any.
+func MatchesProgram(name, want string) bool {
+	if name == want {
+		return true
+	}
+	if !strings.HasPrefix(name, want) {
+		return false
+	}
+	for _, r := range name[len(want):] {
+		if (r < '0' || r > '9') && r != '.' {
+			return false
+		}
+	}
+	return true
+}
