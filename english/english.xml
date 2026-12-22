@@ -2,7 +2,7 @@
 <!--
   The English the repair applies before it cuts anything.
 
-  This is the same shape as autoallow/rules.xml, and for the same reason: a rule
+  This is the same shape as terminal/rules.xml, and for the same reason: a rule
   a reader can edit without reading Go is a rule that gets edited. Adding a word
   here is a one-line change with a test beside it, not a recompile of a table
   buried in a source file.

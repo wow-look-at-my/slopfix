@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // revert replays a commit git holds, as cherry-pick does. commit-tree wraps a
@@ -94,17 +95,17 @@ func TestPrefilterRejectsOrdinaryCommands(t *testing.T) {
 	for _, c := range []string{
 		"ls -la", "echo hello", "npm test", "go build ./...", "cat file.txt",
 	} {
-		assert.False(t, mayDestroy(c), "prefilter should skip %q", c)
+		assert.False(t, terminal.CanLoseWork(c), "prefilter should skip %q", c)
 	}
 	for _, c := range []string{
 		"git reset --hard", "rm x", "mv a b", "echo x > f", "truncate -s 0 f",
 	} {
-		assert.True(t, mayDestroy(c), "prefilter must not skip %q", c)
+		assert.True(t, terminal.CanLoseWork(c), "prefilter must not skip %q", c)
 	}
 }
 
 func BenchmarkPrefilterMiss(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		mayDestroy("npm run build && node dist/index.js --verbose")
+		terminal.CanLoseWork("npm run build && node dist/index.js --verbose")
 	}
 }

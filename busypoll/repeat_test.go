@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 func TestRespellingTheQuestionWithAnotherToolIsStillARepeat(t *testing.T) {
@@ -195,11 +196,11 @@ func TestACallThatIsNotAStatusReadIsNeverRefused(t *testing.T) {
 }
 
 func TestACommandThatOnlyMentionsAStatusReadIsNotOne(t *testing.T) {
-	assert.False(t, namesAStatusCommand("grep -rn 'gh wait-ci' claude_snippets/"))
-	assert.False(t, namesAStatusCommand("git commit -m 'document gh pr view usage'"))
-	assert.True(t, namesAStatusCommand("gh wait-ci --sha abc1234"))
-	assert.True(t, namesAStatusCommand("cd /repo && gh pr checks 12"))
-	assert.True(t, namesAStatusCommand("echo hi; gh run list"))
+	assert.False(t, len(terminal.StatusReads("grep -rn 'gh wait-ci' claude_snippets/")) > 0)
+	assert.False(t, len(terminal.StatusReads("git commit -m 'document gh pr view usage'")) > 0)
+	assert.True(t, len(terminal.StatusReads("gh wait-ci --sha abc1234")) > 0)
+	assert.True(t, len(terminal.StatusReads("cd /repo && gh pr checks 12")) > 0)
+	assert.True(t, len(terminal.StatusReads("echo hi; gh run list")) > 0)
 }
 
 func TestSubjectsAreSpelledTheSameAcrossTools(t *testing.T) {

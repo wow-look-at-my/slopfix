@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // Every compound shell form gets walked. A destructive command hidden in a
@@ -51,7 +52,7 @@ func TestSyntaxCheckDoesNotRunTheScript(t *testing.T) {
 func TestShellRunsAnAPEAsAProgram(t *testing.T) {
 	dir := newRepo(t)
 	modify(t, dir)
-	body := strings.Repeat("\x00\x01binary", maxScriptBytes/8+1)
+	body := strings.Repeat("\x00\x01binary", terminal.MaxScriptBytes/8+1)
 	for _, magic := range []string{"MZqFpD='\n", "jartsr='\n", "APEDBG='\n"} {
 		writeAt(t, dir, "build/tool", magic+body)
 		for _, c := range []string{"sh build/tool check .", "bash build/tool", "sh -e ./build/tool fix"} {
@@ -59,7 +60,7 @@ func TestShellRunsAnAPEAsAProgram(t *testing.T) {
 		}
 		require.NotEmpty(t, ask(t, dir, "sh build/tool reset --hard; git reset --hard"), "a later call is still judged")
 	}
-	writeAt(t, dir, "build/big.sh", "#!/bin/sh\n"+strings.Repeat("echo hi\n", maxScriptBytes/8+1))
+	writeAt(t, dir, "build/big.sh", "#!/bin/sh\n"+strings.Repeat("echo hi\n", terminal.MaxScriptBytes/8+1))
 	require.NotEmpty(t, ask(t, dir, "sh build/big.sh"), "a large script that is not an APE still blocks")
 }
 

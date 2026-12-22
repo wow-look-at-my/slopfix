@@ -16,6 +16,7 @@ package noworkloss
 
 import (
 	"encoding/json"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"io"
 	"os"
 	"strings"
@@ -107,13 +108,13 @@ func Run(r io.Reader) Result {
 func evaluateLoss(command, cwd string) (reason string, notices []string) {
 	// A cheap byte scan leads: the overwhelming majority of Bash calls name no
 	// verb that can delete anything. Those must not pay for a parse.
-	if command == "" || !mayDestroy(command) {
+	if command == "" || !terminal.CanLoseWork(command) {
 		return "", nil
 	}
 	defer func() {
 		if r := recover(); r != nil {
 			reason, notices = "", nil
-			if verb, ok := destructiveKeyword(command); ok {
+			if verb, ok := terminal.DestructiveText(command); ok {
 				reason = internalErrorReason(verb)
 			}
 		}

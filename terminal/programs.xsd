@@ -1,0 +1,188 @@
+<?xml version="1.1" encoding="UTF-8"?>
+<!--
+  The program format: how the terminal package reads the arguments of a
+  command. A list attribute is comma-separated.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <!-- The words after this program, less its own, are another command. -->
+  <xs:complexType name="wrapper">
+    <xs:attribute name="valueFlags" type="text"/>
+    <!-- NAME=value words stand before the program. -->
+    <xs:attribute name="assignments" type="xs:boolean"/>
+    <!-- How many operands stand before the program. -->
+    <xs:attribute name="operands" type="xs:nonNegativeInteger"/>
+    <!-- Words that can stand before the program, such as run. -->
+    <xs:attribute name="subcommands" type="text"/>
+    <!-- Letters of a short flag that asks where a program is and runs nothing. -->
+    <xs:attribute name="lookupFlags" type="text"/>
+    <!-- False when a word after this program is never its flag. -->
+    <xs:attribute name="flags" type="xs:boolean"/>
+  </xs:complexType>
+
+  <!-- When an entry applies. needs= takes one of its flags, and unless= takes
+       none of them. "--" stands for the separator. -->
+  <xs:attributeGroup name="condition">
+    <xs:attribute name="needs" type="text"/>
+    <xs:attribute name="unless" type="text"/>
+  </xs:attributeGroup>
+
+  <!-- A file the command writes. Every entry that applies counts. -->
+  <xs:complexType name="write">
+    <xs:attributeGroup ref="condition"/>
+    <!-- How a message names the command. The default is the program. -->
+    <xs:attribute name="route" type="text"/>
+    <!-- The operands the command must start with. -->
+    <xs:attribute name="subcommand" type="text"/>
+    <!-- Flags whose value is the file. -->
+    <xs:attribute name="file" type="text"/>
+    <!-- Flags whose value is the directory. Without one of them the command
+         writes to its working directory. A file= flag wins. -->
+    <xs:attribute name="dir" type="text"/>
+    <!-- The operand that is the file. prefix names files beside it. -->
+    <xs:attribute name="operand">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="all"/>
+          <xs:enumeration value="first"/>
+          <xs:enumeration value="second"/>
+          <xs:enumeration value="last"/>
+          <xs:enumeration value="prefix"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <!-- A NAME=file operand. -->
+    <xs:attribute name="assignment" type="text"/>
+  </xs:complexType>
+
+  <xs:complexType name="program">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="wrapper" type="wrapper"/>
+      <xs:element name="write" type="write"/>
+    </xs:choice>
+    <xs:attribute name="name" type="text" use="required"/>
+    <xs:attribute name="kind">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="shell"/>
+          <xs:enumeration value="editor"/>
+          <xs:enumeration value="interpreter"/>
+          <!-- What these write depends on the disk or on a program text, so
+               code reads them. -->
+          <xs:enumeration value="awk"/>
+          <xs:enumeration value="copy"/>
+          <xs:enumeration value="link"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <!-- Flags that take the next word, so it is not read as an operand. -->
+    <xs:attribute name="valueFlags" type="text"/>
+    <!-- Flags and words that hand an interpreter a program as text. -->
+    <xs:attribute name="evalFlags" type="text"/>
+    <xs:attribute name="evalSubcommands" type="text"/>
+    <!-- The subcommands that write only a canonical reformat, or "*". -->
+    <xs:attribute name="formats" type="text"/>
+    <!-- A bare -i or -w rewrites the files. -->
+    <xs:attribute name="inPlace" type="xs:boolean"/>
+    <xs:attribute name="writesNothing" type="xs:boolean"/>
+  </xs:complexType>
+
+  <!-- Content a git verb puts in the tree or the object store. -->
+  <xs:complexType name="verbWrite">
+    <xs:attributeGroup ref="condition"/>
+    <xs:attribute name="route" type="text"/>
+    <xs:attribute name="minOperands" type="xs:nonNegativeInteger"/>
+    <!-- Applies only when an operand names a path. -->
+    <xs:attribute name="pathspec" type="xs:boolean"/>
+  </xs:complexType>
+
+  <!-- Content a git verb can lose. The first entry that applies answers. -->
+  <xs:complexType name="destroys">
+    <xs:attributeGroup ref="condition"/>
+    <!-- The default is git, the verb and sub=. -->
+    <xs:attribute name="label" type="text"/>
+    <!-- The first operand. -->
+    <xs:attribute name="sub" type="text"/>
+    <!-- Any of tracked, untracked, ignored, stash. -->
+    <xs:attribute name="loses" type="text"/>
+    <!-- Commits rather than files: only the reflog holds them, or no remote. -->
+    <xs:attribute name="reach">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="orphans"/>
+          <xs:enumeration value="pushed"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <!-- What to run instead. {cmd} is the command and {verb} the verb. -->
+    <xs:attribute name="instead" type="text" use="required"/>
+  </xs:complexType>
+
+  <xs:element name="programs">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="program" type="program"/>
+        <xs:element name="git">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="verb" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:choice maxOccurs="unbounded">
+                    <xs:element name="write" type="verbWrite"/>
+                    <xs:element name="destroys" type="destroys"/>
+                  </xs:choice>
+                  <xs:attribute name="name" type="text" use="required"/>
+                  <xs:attribute name="valueFlags" type="text"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <!-- The options before the verb that take the next word. -->
+            <xs:attribute name="valueFlags" type="text" use="required"/>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="statusRead">
+          <xs:complexType>
+            <xs:attribute name="command" type="text" use="required"/>
+            <xs:attribute name="unless" type="text"/>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="trigger">
+          <xs:complexType>
+            <xs:attribute name="text" type="text" use="required"/>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="marker">
+          <xs:complexType>
+            <xs:attribute name="text" type="text" use="required"/>
+            <xs:attribute name="label" type="text" use="required"/>
+          </xs:complexType>
+        </xs:element>
+        <!-- A set of words, split at white space. -->
+        <xs:element name="words">
+          <xs:complexType>
+            <xs:simpleContent>
+              <xs:extension base="xs:string">
+                <xs:attribute name="name" type="text" use="required"/>
+              </xs:extension>
+            </xs:simpleContent>
+          </xs:complexType>
+        </xs:element>
+      </xs:choice>
+      <xs:attribute name="case" type="case" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- A value with a visible character in it. -->
+  <xs:simpleType name="text">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[\s\S]*\S[\s\S]*"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="case">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="sensitive"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+</xs:schema>
