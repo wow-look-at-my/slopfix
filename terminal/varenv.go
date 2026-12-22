@@ -20,7 +20,7 @@ type varTable map[string]Word
 // operand form rebinds the positional parameters.
 func mutatesAVariable(eff []Word) bool {
 	name := CommandName(eff[0].Text)
-	if !Words("sets-variables").Contains(name) {
+	if !WordSet("sets-variables").Contains(name) {
 		return false
 	}
 	if name != "set" {

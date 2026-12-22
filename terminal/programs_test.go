@@ -87,5 +87,5 @@ func TestProgramsFailOnInvalidContent(t *testing.T) {
 }
 
 func TestAMissingWordSetStopsTheProgram(t *testing.T) {
-	assert.Panics(t, func() { Words("no-such-set") })
+	assert.Panics(t, func() { WordSet("no-such-set") })
 }

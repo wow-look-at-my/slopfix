@@ -52,7 +52,7 @@ func (a *aliasResolver) expand(seg terminal.Segment, depth int) []terminal.Segme
 		return nil
 	}
 	g, ok := parseGit(seg.Argv, seg.Cwd, seg.Relocated)
-	if !ok || g.verb == "" || terminal.Words("git-builtins").Contains(g.verb) {
+	if !ok || g.verb == "" || terminal.WordSet("git-builtins").Contains(g.verb) {
 		return nil
 	}
 	value, found := a.table(g.dir)[g.verb]

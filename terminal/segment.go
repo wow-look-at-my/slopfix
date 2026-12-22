@@ -261,7 +261,7 @@ func (w *walker) call(c *syntax.CallExpr, cwd *string, rs []RedirTarget, stdin b
 		if a == nil {
 			continue
 		}
-		if a.Name != nil && Words("repository-variables").Contains(a.Name.Value) {
+		if a.Name != nil && WordSet("repository-variables").Contains(a.Name.Value) {
 			relocated = true
 		}
 		if a.Value != nil {
@@ -297,7 +297,7 @@ func (w *walker) call(c *syntax.CallExpr, cwd *string, rs []RedirTarget, stdin b
 	}
 	// An `env VAR=VAL` prefix carries the same relocation as a bare prefix.
 	for _, a := range argv {
-		if i := strings.Index(a.Text, "="); i > 0 && Words("repository-variables").Contains(a.Text[:i]) {
+		if i := strings.Index(a.Text, "="); i > 0 && WordSet("repository-variables").Contains(a.Text[:i]) {
 			relocated = true
 		}
 	}

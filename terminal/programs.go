@@ -206,8 +206,8 @@ func GitOptionTakesValue(flag string) bool {
 	return slices.Contains(programs().Git.ValueFlags, flag)
 }
 
-// Words is a set of words the table names.
-func Words(name string) set.Set[string] {
+// WordSet is a set of words the table names.
+func WordSet(name string) set.Set[string] {
 	w, ok := programs().words[name]
 	if !ok {
 		panic("terminal: programs.xml has no <words> named " + name)

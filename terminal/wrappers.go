@@ -11,14 +11,7 @@ import (
 
 // StripWrappers peels the layers between the words as written and the program
 // that runs. So a single rule for sed covers a `sudo -E env` prefix, an
-// `xargs` prefix and a `timeout` prefix alike. A list of the spellings of a
-// program can never be complete. This resolves instead.
-//
-// A wrapper that takes its own VALUE flag has that flag's value dropped with
-// it. Without that, a `nice` prefix leaves its priority where the program
-// should be. The sed behind it is then never seen at all. A `timeout` prefix
-// opens the same hole, with an operand instead of a flag value. The <wrapper>
-// entries of programs.xml name each one.
+// `xargs` prefix and a `timeout` prefix alike.
 func StripWrappers(argv []Word) []Word {
 	for len(argv) > 0 {
 		p, _ := ProgramNamed(CommandName(argv[0].Text))
@@ -83,4 +76,3 @@ func DropN(argv []Word, n int) []Word {
 	}
 	return argv[n:]
 }
-

@@ -52,7 +52,7 @@ func copyWrites(seg terminal.Segment, name string, p *terminal.Program, rest []t
 // `-i` and `-w` are ambiguous, so they count only for a program whose entry
 // says inPlace.
 func inPlaceRewrite(seg terminal.Segment, name string, p *terminal.Program, rest []terminal.Word) []write {
-	long := terminal.Words("in-place-flags")
+	long := terminal.WordSet("in-place-flags")
 	if !slices.ContainsFunc(rest, func(a terminal.Word) bool {
 		flag, _, _ := strings.Cut(a.Text, "=")
 		return long.Contains(flag) || p.InPlace && (flag == "-i" || flag == "-w")
