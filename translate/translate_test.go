@@ -41,7 +41,10 @@ func transcript(t *testing.T, models ...string) string {
 	path := filepath.Join(t.TempDir(), "t.jsonl")
 	var lines strings.Builder
 	for _, model := range models {
-		lines.WriteString(`{"type":"assistant","message":{"model":"` + model + `"}}` + "\n" + `{"type":"user","message":{}}` + "\n")
+		entry, err := json.Marshal(map[string]any{"type": "assistant", "message": map[string]any{"model": model}})
+		require.NoError(t, err)
+		lines.Write(entry)
+		lines.WriteString("\n" + `{"type":"user","message":{}}` + "\n")
 	}
 	require.NoError(t, os.WriteFile(path, []byte(lines.String()), 0o600))
 	return path
@@ -110,7 +113,9 @@ func TestWhoIsTranslated(t *testing.T) {
 				t.Setenv(k, v)
 			}
 			if c.started != "" {
-				Remember([]byte(`{"hook_event_name":"SessionStart","session_id":"s","model":"` + c.started + `"}`))
+				started, err := json.Marshal(input{HookEventName: "SessionStart", SessionID: "s", Model: c.started})
+				require.NoError(t, err)
+				Remember(started)
 			}
 			got := flush(t, transcript(t, c.models...), 0, true, jargon)
 			if c.want {
