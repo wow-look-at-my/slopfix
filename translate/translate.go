@@ -32,7 +32,7 @@ const (
 )
 
 // callTimeout must stay under the timeout the plugin manifest gives the hook.
-const callTimeout = 20 * time.Second
+var callTimeout = 20 * time.Second
 
 func disabled() bool {
 	switch os.Getenv(switchEnv) {

@@ -162,6 +162,20 @@ func TestAFailureShowsTheOriginalAndTheReason(t *testing.T) {
 	}
 }
 
+// The CLI kills a hook that runs too long, and drops the held text with it.
+func TestASlowCallEndsBeforeTheHookIsKilled(t *testing.T) {
+	stub(t, plain, false)
+	t.Setenv("STUB_SLEEP", "30")
+	was := callTimeout
+	callTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { callTimeout = was })
+	begun := time.Now()
+	got := flush(t, transcript(t, defaultFrom), 0, true, jargon)
+	assert.Less(t, time.Since(begun), 10*time.Second)
+	assert.Equal(t, jargon, got.Text)
+	assert.Contains(t, got.Note, "took longer than")
+}
+
 func TestCodeBlocksComeBackAsWritten(t *testing.T) {
 	block := testCodeBlocksComeBackAsWrittenMd
 	open := "~~~\nnever closed"
