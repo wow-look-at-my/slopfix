@@ -74,8 +74,7 @@ func TestRunRewriteIsSilent(t *testing.T) {
 func TestRunDenyCarriesTheAlternative(t *testing.T) {
 	for command, want := range map[string]string{
 		"cat <<EOF\nx\nEOF\n":           "Write/Edit",
-		"perl -e 'print 1'":             "perl is banned",
-		"shred secret.txt":              "recycler trash",
+		"x=$(go-toolchain)":             "Run `go-toolchain` bare",
 		"git rm --pathspec-from-file=l": "Name the paths",
 		"truncate -s 0 -r ref f":        "recycler trash",
 		"rm --one-file-system x":        "cannot be translated",
@@ -100,14 +99,14 @@ func TestRunLogsToTheDebugChannel(t *testing.T) {
 	t.Setenv("CLEANUP_BASH_CMDS_LOG", path)
 
 	Run(strings.NewReader(payload(t, "Bash", "rm -rf build | cat")))
-	Run(strings.NewReader(payload(t, "Bash", "perl -e 'print 1'")))
+	Run(strings.NewReader(payload(t, "Bash", "rm --one-file-system x")))
 
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `REWRITE`)
 	assert.Contains(t, string(data), `rules="rm_recycle,pipefail"`)
 	assert.Contains(t, string(data), `DENY`)
-	assert.Contains(t, string(data), `reason="perl"`)
+	assert.Contains(t, string(data), `reason="rm_flag"`)
 }
 
 // A rewrite drops only the statements that run nothing: narration and bare

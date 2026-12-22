@@ -79,8 +79,46 @@
     <xs:attribute name="default" type="xs:string"/>
   </xs:complexType>
 
+  <!-- Turns the command its rule matches into the words of to=. clean-bash
+       applies it, so the verdict is for the new command. The first entry that
+       covers the whole command wins. A flag no list names, an operand the
+       pattern does not match, or an expansion leaves the command alone.
+
+       Each flag list is comma-separated, and a flag that takes a value ends
+       in "=". -->
+  <xs:complexType name="rewrite">
+    <xs:sequence>
+      <xs:element name="example" maxOccurs="unbounded">
+        <!-- An empty becomes= means the command is left alone. -->
+        <xs:complexType>
+          <xs:attribute name="cmd" type="text" use="required"/>
+          <xs:attribute name="becomes" type="xs:string" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <!-- The name this rewrite logs. -->
+    <xs:attribute name="rule" type="text" use="required"/>
+    <!-- {1} is the first group of operand=. -->
+    <xs:attribute name="to" type="text" use="required"/>
+    <!-- A regular expression for the one operand. Without it the command takes
+         none. -->
+    <xs:attribute name="operand" type="text"/>
+    <!-- Carry every later word over as written. -->
+    <xs:attribute name="rest" type="xs:boolean"/>
+    <!-- Flags the command must carry. The new command loses them. -->
+    <xs:attribute name="needs" type="text"/>
+    <xs:attribute name="keep" type="text"/>
+    <xs:attribute name="drop" type="text"/>
+    <!-- Flags that shape JSON output. They are dropped, and the command is
+         left alone when a program reads that output. -->
+    <xs:attribute name="json" type="text"/>
+    <!-- The old command prints JSON whatever its flags. -->
+    <xs:attribute name="jsonOnly" type="xs:boolean"/>
+  </xs:complexType>
+
   <xs:complexType name="rule">
     <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="rewrite" type="rewrite"/>
       <xs:element name="test" type="test"/>
       <xs:element name="allowedFlags" type="flagList"/>
       <xs:element name="deniedFlags" type="flagList"/>
@@ -128,6 +166,17 @@
         <xs:element name="allow" type="section"/>
         <xs:element name="ask" type="section"/>
         <xs:element name="deny" type="section"/>
+        <!-- What the caller is told when clean-bash refuses a command whose
+             shape it judges in code. -->
+        <xs:element name="refusal">
+          <xs:complexType>
+            <xs:simpleContent>
+              <xs:extension base="xs:string">
+                <xs:attribute name="rule" type="text" use="required"/>
+              </xs:extension>
+            </xs:simpleContent>
+          </xs:complexType>
+        </xs:element>
         <!-- A tree refused to every tool that reaches it. The text is what
              the caller is told, and prefix= is where the refusal starts. -->
         <xs:element name="denyPath">

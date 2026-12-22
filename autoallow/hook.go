@@ -43,6 +43,10 @@ type Rules struct {
 
 	// DenyPaths refuses by location, whichever tool is asking.
 	DenyPaths []PathRule `json:"denyPaths"`
+
+	// clean-bash applies the rewrites and speaks the refusal texts.
+	Rewrites     []rewrite         `json:"-"`
+	RefusalTexts map[string]string `json:"-"`
 }
 
 type CommandNode struct {

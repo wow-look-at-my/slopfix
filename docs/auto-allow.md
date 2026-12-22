@@ -22,6 +22,21 @@ Without `send_later`, use the `/loop` skill. Watch a pull request with `mcp__git
 
 `autoallow.Allowed(argv)` judges one simple command against the shipped table, and `autoallow.AllowedMCP(server, tool)` judges one MCP tool. A program with a permission chain of its own calls them, so it allows exactly what these sessions allow. `simple-llm-harness` does. A deny or ask rule that matches makes `Allowed` false, and so does a process rule that names the program. A `wholeCommand` rule judges a whole command line, so `Allowed` leaves it out.
 
+## Rewrites
+
+A `<rewrite>` in a rule turns that command into another one. `clean-bash` applies it before `auto-allow` runs. The verdict is for the new command. `rules.xsd` documents each attribute. The `<example>` children are its tests.
+
+A rewrite must cover the whole command. A flag that no list names leaves the command alone, because that flag can change the question. The verdict of the rule then says which command to run. A rewrite that loses JSON output also leaves a command alone when a pipe or a substitution reads it.
+
+```xml
+<rule name="checks" denyWithMessage="Read CI through gh wait-ci: gh wait-ci checks">
+	<rewrite rule="gh_wait_ci" to="gh wait-ci checks refs/pull/{1}/head"
+	         operand="([0-9]+)" keep="-R=,--repo=" json="--json=,--jq=">
+		<example cmd="gh pr checks 42" becomes="gh wait-ci checks refs/pull/42/head"/>
+	</rewrite>
+</rule>
+```
+
 ## Rule attributes the engine reads
 
 - A denied or required flag of a single letter also matches inside a cluster: `sort -uo out` carries `-o`, and `tar -tzf` carries `-t`.

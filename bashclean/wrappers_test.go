@@ -32,9 +32,7 @@ func TestWrappedCommandsResolve(t *testing.T) {
 // A wrapped invocation reaches the denies too.
 func TestWrappedCommandsDeny(t *testing.T) {
 	for _, in := range []string{
-		"sudo shred secret.txt",
 		"timeout 5 rm --one-file-system x",
-		"/usr/bin/perl -e 'print 1'",
 		"sudo truncate -s 0 -r ref target",
 	} {
 		assert.True(t, Transform(in).Denied, in)

@@ -26,6 +26,13 @@ type xmlRules struct {
 	Deny       xmlSection     `xml:"deny"`
 	MCPServers []xmlMCPServer `xml:"mcpServer"`
 	DenyPaths  []xmlPath      `xml:"denyPath"`
+	Refusals   []xmlRefusal   `xml:"refusal"`
+}
+
+// xmlRefusal words a refusal that clean-bash decides in code.
+type xmlRefusal struct {
+	Rule string `xml:"rule,attr"`
+	Text string `xml:",chardata"`
 }
 
 // A denied tree is named here and refused for every tool that reaches it.
@@ -62,7 +69,8 @@ type xmlCommand struct {
 	BareOnly           bool            `xml:"bareOnly,attr,omitempty"`
 	MaxPositionals     *int            `xml:"maxPositionals,attr,omitempty"`
 	Tests              []xmlTest       `xml:"test"`
-	AllowedFlags       *xmlFlagList    `xml:"allowedFlags"`
+	Rewrites           []xmlRewrite    `xml:"rewrite"`
+	AllowedFlags      *xmlFlagList    `xml:"allowedFlags"`
 	DeniedFlags        *xmlFlagList    `xml:"deniedFlags"`
 	ExecFlags          *xmlFlagList    `xml:"execFlags"`
 	RequiredFlags      *xmlFlagList    `xml:"requiredFlags"`
@@ -132,7 +140,16 @@ func loadXMLRules(data []byte) (Rules, error) {
 				continue
 			}
 			*section.commands = append(*section.commands, convertXMLCommand(xc))
+			rewrites, err := collectRewrites(xc, nil)
+			if err != nil {
+				return Rules{}, err
+			}
+			r.Rewrites = append(r.Rewrites, rewrites...)
 		}
+	}
+	r.RefusalTexts = make(map[string]string, len(xr.Refusals))
+	for _, x := range xr.Refusals {
+		r.RefusalTexts[x.Rule] = strings.TrimSpace(x.Text)
 	}
 	for _, p := range xr.DenyPaths {
 		r.DenyPaths = append(r.DenyPaths, PathRule{

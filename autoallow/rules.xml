@@ -96,7 +96,24 @@
 	<test cmd="node --experimental-strip-types tool.ts" expect=""/>
 	<test cmd="node /home/user/.claude/setup/claude-md-budget.ts" expect=""/>
 	<test cmd="ruby script.rb" expect=""/>
-	<test cmd="perl script.pl" expect=""/>
+	<test cmd="perl script.pl" expect="deny"/>
+	<test cmd="perl5.36 script.pl" expect="deny"/>
+	<test cmd="command perl script.pl" expect="deny"/>
+	<test cmd="\perl script.pl" expect="deny"/>
+	<test cmd="command -v perl" expect=""/>
+	<test cmd="perlcritic file" expect=""/>
+	<test cmd="shred /tmp/secret" expect="deny"/>
+	<test cmd="sudo shred /tmp/secret" expect="deny"/>
+	<test cmd="srm /tmp/secret" expect="deny"/>
+	<test cmd="shredder f" expect=""/>
+
+	<!-- What clean-bash says when it refuses a command. Each names the way
+	     that works, or the model retries the same command. -->
+	<refusal rule="heredoc">Heredocs are banned in this environment. Write file content with the Write/Edit tools; for command stdin use printf '%s' ... | cmd or a temp file.</refusal>
+	<refusal rule="git_rm">git rm --pathspec-from-file hides which files it deletes, so it cannot be rewritten to recycler trash. Name the paths: git rm &lt;path>... is rewritten to git rm --cached plus recycler trash.</refusal>
+	<refusal rule="truncate_zero">truncate -s 0 empties a file in place, destroying its contents unrecoverably. Use recycler trash &lt;path> instead, which moves it to the recycle bin.</refusal>
+	<refusal rule="rm_flag">This rm carries a flag that cannot be translated to recycler trash. rm is rewritten to recycler trash (which understands only paths), so only -r/-R/--recursive, -f/--force, -v/--verbose, -i/-I/--interactive, and -- are accepted. Rerun with just the paths.</refusal>
+	<refusal rule="toolchain_capture">go-toolchain's full output has to land in the transcript: a grep over a captured run shows only what you already expected to find and hides the rest. A pipe or a redirect is stripped for you, but a $(...) or &lt;(...) capture feeds a value to the rest of the script and cannot be. Run `go-toolchain` bare and read the output.</refusal>
 
 	<!-- Programs that may not run, and programs that may not be handed a script.
 	     Matched by resolved PROCESS NAME, so one entry covers every spelling:
@@ -107,6 +124,12 @@
 	<deny>
 		<rule command="python"
 			message="Python is not available here. Use jq for JSON and node for scripts."/>
+		<rule command="perl"
+			message="perl is banned in this environment."/>
+		<rule command="shred"
+			message="shred destroys data unrecoverably by design and is banned in this environment. There is no safe equivalent; if the file must go, use recycler trash &lt;path> and it can be restored."/>
+		<rule command="srm"
+			message="srm destroys data unrecoverably by design and is banned in this environment. There is no safe equivalent; if the file must go, use recycler trash &lt;path> and it can be restored."/>
 
 		<!-- The harness re-invokes the session when a background command exits.
 		     A shell that waits for it holds the turn open, so the wake-up lands
@@ -123,7 +146,7 @@
 		<rule command=":" wholeCommand="true"
 			message="This command does nothing. Run the real one, or say what is blocking."/>
 
-		<!-- node, ruby and perl themselves stay usable; this environment's own
+		<!-- node and ruby themselves stay usable; this environment's own
 		     hooks are `node file.ts`. What is denied is handing them a script:
 		     writing a multi-page program into a shell argument, running it, then
 		     rewriting the whole thing to change one line, costs more tokens than
@@ -131,8 +154,6 @@
 		<rule command="node" inlineScript="true" evalFlags="-e,--eval,-p,--print"
 			message="Write the script to a file and run it, or use an Edit/Write tool. Inline -e/--eval programs are unreviewable and get rewritten wholesale on every tweak."/>
 		<rule command="ruby" inlineScript="true" evalFlags="-e"
-			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="perl" inlineScript="true" evalFlags="-e,-E"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
 		<rule command="php" inlineScript="true" evalFlags="-r"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
@@ -1033,7 +1054,33 @@
 					<value>https://github.com/</value>
 				</allowedArgPrefixes>
 			</rule>
-			<rule name="checkout,checks,close,comment,create,lock,merge,ready,reopen,review,status,unlock,update-branch"
+			<rule name="checks" denyWithMessage="Read CI through gh wait-ci: gh wait-ci checks, or gh wait-ci checks refs/pull/NUMBER/head for one pull request">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci checks"
+				         keep="-R=,--repo=" json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh pr checks" becomes="gh wait-ci checks"/>
+					<example cmd="gh pr checks -R o/r" becomes="gh wait-ci checks -R o/r"/>
+					<example cmd='gh pr checks "$PR"' becomes=""/>
+					<example cmd="gh pr checks --required" becomes=""/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci checks refs/pull/{1}/head" operand="([0-9]+)"
+				         keep="-R=,--repo=" json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh pr checks 42" becomes="gh wait-ci checks refs/pull/42/head"/>
+					<example cmd="gh pr checks -R o/r 42" becomes="gh wait-ci checks refs/pull/42/head -R o/r"/>
+					<example cmd="gh pr checks 42 --json name,state --jq '.[].name'" becomes="gh wait-ci checks refs/pull/42/head"/>
+					<example cmd="gh pr checks 42 --json name | jq length" becomes=""/>
+					<example cmd="gh pr checks 42 | tail -5" becomes="gh wait-ci checks refs/pull/42/head | tail -5"/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci checks refs/pull/{2}/head -R {1}"
+				         operand="https://github\.com/([\w.-]+/[\w.-]+)/pull/([0-9]+)/?"
+				         json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh pr checks https://github.com/o/r/pull/7" becomes="gh wait-ci checks refs/pull/7/head -R o/r"/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci" needs="--watch" keep="-R=,--repo=,-i=,--interval=">
+					<example cmd="gh pr checks --watch" becomes="gh wait-ci"/>
+					<example cmd="gh pr checks 42 --watch" becomes=""/>
+				</rewrite>
+			</rule>
+			<rule name="checkout,close,comment,create,lock,merge,ready,reopen,review,status,unlock,update-branch"
 			      denyWithMessage="gh pr view, gh pr list, gh pr diff and gh pr edit --add-label auto-pr-merge are the only gh pr commands this session runs"/>
 		</rule>
 		<rule name="release">
@@ -1048,12 +1095,54 @@
 			<rule name="view" allowedFlags="*"/>
 		</rule>
 		<rule name="run">
-			<test cmd="gh run list" expect="allow"/>
+			<!-- A command clean-bash rewrote never reaches these. The verdict is
+			     for a form no rewrite covers. -->
+			<test cmd="gh run list" expect="deny"/>
 			<test cmd="gh run view 123" expect="deny"/>
 			<test cmd="gh run watch 123" expect="deny"/>
-			<rule name="list" allowedFlags="*"/>
-			<rule name="view" denyWithMessage="Use 'gh run list' to read CI status"/>
-			<rule name="watch" denyWithMessage="A blocking CI wait kills the session. Poll with 'gh run list'"/>
+			<rule name="list" denyWithMessage="Read CI through gh wait-ci: gh wait-ci runs">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci runs"
+				         keep="-R=,--repo=,-b=,--branch=,-c=,--commit=,-e=,--event=,-L=,--limit=,--status=,-w=,--workflow="
+				         json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh run list" becomes="gh wait-ci runs"/>
+					<example cmd="gh run list --branch main --workflow=ci.yml" becomes="gh wait-ci runs --branch main --workflow=ci.yml"/>
+					<example cmd="gh run list --json status --jq '.[0]'" becomes="gh wait-ci runs"/>
+					<example cmd="ID=$(gh run list --json databaseId --jq '.[0].databaseId')" becomes=""/>
+					<example cmd="gh run list --created 2026-01-01" becomes=""/>
+				</rewrite>
+			</rule>
+			<rule name="view" denyWithMessage="Read CI through gh wait-ci: gh wait-ci view RUN, or gh wait-ci log RUN --failed">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci log {1} --failed" operand="([0-9]+)"
+				         needs="--log-failed" keep="-R=,--repo=,-j=,--job=,--attempt=" drop="--exit-status,-v,--verbose">
+					<example cmd="gh run view 123 --log-failed" becomes="gh wait-ci log 123 --failed"/>
+					<example cmd="gh run view --log-failed 123 -R o/r" becomes="gh wait-ci log 123 --failed -R o/r"/>
+					<example cmd='gh run view "$ID" --log-failed' becomes=""/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci log {1}" operand="([0-9]+)"
+				         needs="--log" keep="-R=,--repo=,-j=,--job=,--attempt=" drop="--exit-status,-v,--verbose">
+					<example cmd="gh run view 123 --log" becomes="gh wait-ci log 123"/>
+					<example cmd="gh run view 123 --log | tail -50" becomes="gh wait-ci log 123 | tail -50"/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci view {1}" operand="([0-9]+)"
+				         keep="-R=,--repo=,--attempt=" drop="--exit-status,-v,--verbose"
+				         json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh run view 123" becomes="gh wait-ci view 123"/>
+					<example cmd="gh run view 123 --json jobs" becomes="gh wait-ci view 123"/>
+					<example cmd="gh run view 123 --web" becomes=""/>
+				</rewrite>
+			</rule>
+			<rule name="watch" denyWithMessage="Wait for CI with gh wait-ci RUN">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci {1}" operand="([0-9]+)"
+				         keep="-R=,--repo=,-i=,--interval=" drop="--exit-status,--compact">
+					<example cmd="gh run watch 123" becomes="gh wait-ci 123"/>
+					<example cmd="gh run watch 123 --exit-status" becomes="gh wait-ci 123"/>
+				</rewrite>
+			</rule>
+			<rule name="rerun">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci rerun {1}" operand="([0-9]+)" keep="-R=,--repo=,--failed">
+					<example cmd="gh run rerun 123 --failed" becomes="gh wait-ci rerun 123 --failed"/>
+				</rewrite>
+			</rule>
 		</rule>
 		<rule name="search">
 			<rule name="repos" allowedFlags="*"/>
@@ -1076,6 +1165,32 @@
 			<rule name="view" allowedFlags="*"/>
 		</rule>
 		<rule name="api">
+			<rewrite rule="gh_wait_ci" to="gh wait-ci checks {2} -R {1}" jsonOnly="true"
+			         operand="/?repos/([\w.-]+/[\w.-]+)/commits/([\w./-]+)/(?:check-runs|check-suites|status|statuses)(?:\?per_page=[0-9]+)?"
+			         drop="--paginate,--slurp,-H=,--header=,--jq=,-q=,--template=,-t=">
+				<example cmd="gh api repos/o/r/commits/abc123/check-runs" becomes="gh wait-ci checks abc123 -R o/r"/>
+				<example cmd="gh api /repos/o/r/commits/feature/x/status --jq '.state'" becomes="gh wait-ci checks feature/x -R o/r"/>
+				<example cmd="gh api 'repos/o/r/commits/abc123/check-runs?per_page=100' --paginate" becomes="gh wait-ci checks abc123 -R o/r"/>
+				<example cmd="gh api repos/o/r/commits/abc123/check-runs | jq .total_count" becomes=""/>
+				<example cmd="gh api -X POST repos/o/r/statuses/abc123" becomes=""/>
+				<example cmd="gh api repos/o/r/commits/abc123" becomes=""/>
+			</rewrite>
+			<rewrite rule="gh_wait_ci" to="gh wait-ci jobs {2} -R {1}" jsonOnly="true"
+			         operand="/?repos/([\w.-]+/[\w.-]+)/actions/runs/([0-9]+)/jobs(?:\?per_page=[0-9]+)?"
+			         drop="--paginate,--slurp,-H=,--header=,--jq=,-q=,--template=,-t=">
+				<example cmd="gh api repos/o/r/actions/runs/9/jobs" becomes="gh wait-ci jobs 9 -R o/r"/>
+			</rewrite>
+			<rewrite rule="gh_wait_ci" to="gh wait-ci view {2} -R {1}" jsonOnly="true"
+			         operand="/?repos/([\w.-]+/[\w.-]+)/actions/runs/([0-9]+)"
+			         drop="-H=,--header=,--jq=,-q=,--template=,-t=">
+				<example cmd="gh api repos/o/r/actions/runs/9 --jq .conclusion" becomes="gh wait-ci view 9 -R o/r"/>
+				<example cmd="gh api -X DELETE repos/o/r/actions/runs/9" becomes=""/>
+			</rewrite>
+			<rewrite rule="gh_wait_ci" to="gh wait-ci runs -R {1}" jsonOnly="true"
+			         operand="/?repos/([\w.-]+/[\w.-]+)/actions/runs"
+			         drop="-H=,--header=,--jq=,-q=,--template=,-t=">
+				<example cmd="gh api repos/o/r/actions/runs" becomes="gh wait-ci runs -R o/r"/>
+			</rewrite>
 			<test cmd="gh api /repos/owner/repo" expect="allow"/>
 			<test cmd="gh api -X POST /repos/owner/repo" expect=""/>
 			<test cmd="gh api --method=POST /repos/owner/repo" expect=""/>
@@ -1339,6 +1454,14 @@
 				<requiredFlags>
 					<flag name="--rm" />
 				</requiredFlags>
+			</rule>
+			<!-- restart keeps the old container, so an edit to the file never applies. -->
+			<rule name="restart">
+				<rewrite rule="docker_compose_restart" to="docker compose up -d --force-recreate" rest="true">
+					<example cmd="docker compose restart" becomes="docker compose up -d --force-recreate"/>
+					<example cmd='docker compose restart api "$SVC"' becomes='docker compose up -d --force-recreate api "$SVC"'/>
+					<example cmd="docker-compose restart api" becomes=""/>
+				</rewrite>
 			</rule>
 			<rule name="ls" allowedFlags="*"/>
 			<rule name="ps" allowedFlags="*"/>

@@ -25,6 +25,8 @@ func Spec() xmlcheck.Spec {
 		"rule":      {Keys: []xmlcheck.Key{{Attrs: []string{"name"}, Split: true}, {Attrs: []string{"command"}}}},
 		"flag":      {Keys: []xmlcheck.Key{{Attrs: []string{"name"}}}},
 		"value":     {Keys: []xmlcheck.Key{{Attrs: []string{"#text"}}}},
+		"refusal":   {Keys: []xmlcheck.Key{{Attrs: []string{"rule"}}}},
+		"example":   {Keys: []xmlcheck.Key{{Attrs: []string{"cmd"}}}},
 	}
 	return xmlcheck.Spec{
 		Schema: schema,
@@ -49,7 +51,11 @@ func checkRule(n *xmlcheck.Node, _ bool) []string {
 
 // Validate holds a rules file to Spec.
 func Validate(data []byte) error {
-	return xmlcheck.Run(Spec(), xmlcheck.File{Name: "autoallow/rules.xml", Raw: data})
+	if err := xmlcheck.Run(Spec(), xmlcheck.File{Name: "autoallow/rules.xml", Raw: data}); err != nil {
+		return err
+	}
+	_, err := loadXMLRules(data)
+	return err
 }
 
 // init stops the binary at start-up when the embedded table is invalid, rather

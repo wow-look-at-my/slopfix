@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/wow-look-at-my/slopfix/autoallow"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -22,8 +23,6 @@ type Result struct {
 	Changed bool
 	Rules   []string
 }
-
-var perlName = regexp.MustCompile(`^perl[0-9.]*$`)
 
 // Transform applies the rules to command. A parse failure fails open.
 func Transform(command string) Result { return TransformIn(command, "") }
@@ -41,22 +40,10 @@ func transform(command, dir string, passes int, warn io.Writer) Result {
 	if hasHeredoc(f) {
 		return deny(command, "heredoc")
 	}
-	if hasStatementCall(f, func(c *syntax.CallExpr) bool {
-		e, ok := effectiveCommand(c)
-		return ok && perlName.MatchString(e.name)
-	}) {
-		return deny(command, "perl")
-	}
 	// A read PlanRead maps runs as written, and RunPost shows its output as Read
 	// shows it.
 	if PlanRead(command, dir) != nil {
 		return Result{Command: command}
-	}
-	if hasStatementCall(f, func(c *syntax.CallExpr) bool {
-		e, ok := effectiveCommand(c)
-		return ok && (e.name == "shred" || e.name == "srm")
-	}) {
-		return deny(command, "shred")
 	}
 	if hasUnrewritableGitRM(f) {
 		return deny(command, "git_rm")
@@ -122,8 +109,9 @@ func onePass(apply func(string, func(*syntax.File)), j *grepJSON) {
 	apply("devnull", scrubDevnull)
 	apply("grep_json", j.apply)
 	apply("toolchain_output", undivertToolchain)
-	apply("docker_compose_restart", func(f *syntax.File) { walkCalls(f, dockerCompose) })
-	apply("gh_wait_ci", func(f *syntax.File) { walkCalls(f, ghWaitCI) })
+	for _, rule := range autoallow.RewriteRules() {
+		apply(rule, func(f *syntax.File) { autoallow.RewriteAll(f, rule) })
+	}
 	apply("git_cd", rewriteGitC)
 	apply("git_rm_recycle", rewriteGitRM)
 	apply("rm_recycle", func(f *syntax.File) { walkCalls(f, rewriteRM) })
@@ -277,12 +265,6 @@ func anyCall(f *syntax.File, p func(*syntax.CallExpr) bool) bool {
 		}
 	})
 	return hit
-}
-
-func dockerCompose(c *syntax.CallExpr) {
-	if len(c.Args) >= 3 && isWord(c.Args[0], "docker") && isWord(c.Args[1], "compose") && isWord(c.Args[2], "restart") {
-		c.Args = append([]*syntax.Word{word("docker"), word("compose"), word("up"), word("-d"), word("--force-recreate")}, c.Args[3:]...)
-	}
 }
 
 func capSleep(c *syntax.CallExpr) {

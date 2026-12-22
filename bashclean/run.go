@@ -13,6 +13,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/wow-look-at-my/slopfix/autoallow"
 )
 
 // Input is the part of the PreToolUse payload this reads.
@@ -83,26 +85,8 @@ func logLine(format string, args ...any) {
 	_, _ = fmt.Fprintf(f, format, args...)
 }
 
-// denyReason turns a rule name into the sentence the model reads. Each names
-// the alternative that works, or the deny teaches nothing and the model
-// retries the same command.
-func denyReason(rule string) string {
-	switch rule {
-	case "perl":
-		return "perl is banned in this environment."
-	case "shred":
-		return "shred/srm destroy data unrecoverably by design and are banned in this environment. There is no safe equivalent; if the file must go, use recycler trash <path> and it can be restored."
-	case "git_rm":
-		return "git rm --pathspec-from-file hides which files it deletes, so it cannot be rewritten to recycler trash. Name the paths: git rm <path>... is rewritten to git rm --cached plus recycler trash."
-	case "truncate_zero":
-		return "truncate -s 0 empties a file in place, destroying its contents unrecoverably. Use recycler trash <path> instead, which moves it to the recycle bin."
-	case "rm_flag":
-		return "This rm carries a flag that cannot be translated to recycler trash. rm is rewritten to recycler trash (which understands only paths), so only -r/-R/--recursive, -f/--force, -v/--verbose, -i/-I/--interactive, and -- are accepted. Rerun with just the paths."
-	case "toolchain_capture":
-		return "go-toolchain's full output has to land in the transcript: a grep over a captured run shows only what you already expected to find and hides the rest. A pipe or a redirect is stripped for you, but a $(...) or <(...) capture feeds a value to the rest of the script and cannot be. Run `go-toolchain` bare and read the output."
-	}
-	return "Heredocs are banned in this environment. Write file content with the Write/Edit tools; for command stdin use printf '%s' ... | cmd or a temp file."
-}
+// denyReason turns a rule name into the sentence the model reads.
+func denyReason(rule string) string { return autoallow.RefusalText(rule) }
 
 func denyPayload(reason string) string {
 	payload := map[string]any{
