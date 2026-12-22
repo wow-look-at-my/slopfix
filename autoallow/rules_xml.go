@@ -70,7 +70,7 @@ type xmlCommand struct {
 	MaxPositionals     *int            `xml:"maxPositionals,attr,omitempty"`
 	Tests              []xmlTest       `xml:"test"`
 	Rewrites           []xmlRewrite    `xml:"rewrite"`
-	AllowedFlags      *xmlFlagList    `xml:"allowedFlags"`
+	AllowedFlags       *xmlFlagList    `xml:"allowedFlags"`
 	DeniedFlags        *xmlFlagList    `xml:"deniedFlags"`
 	ExecFlags          *xmlFlagList    `xml:"execFlags"`
 	RequiredFlags      *xmlFlagList    `xml:"requiredFlags"`
