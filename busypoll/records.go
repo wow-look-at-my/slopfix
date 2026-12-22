@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // toolCall is a tool_use block: the tool it names and the input it carries.
@@ -115,7 +117,7 @@ func parseRecords(path, sessionID string) []record {
 // callText is the text a subject is read out of: the whole input for an MCP tool, and only the status statements for Bash.
 func callText(c toolCall) string {
 	if strings.EqualFold(c.name, "bash") {
-		return c.name + " " + strings.Join(statusStatements(commandOf(c.input)), " ; ")
+		return c.name + " " + strings.Join(terminal.StatusReads(commandOf(c.input)), " ; ")
 	}
 	return c.name + " " + string(c.input)
 }

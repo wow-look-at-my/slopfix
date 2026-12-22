@@ -4,17 +4,18 @@ package noworkloss
 
 import (
 	"fmt"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"strings"
 )
 
 // analyze flattens the command, classifies every unit, and consults
 // repository state only for the units that could destroy something.
 func analyze(command, cwd string) (string, []string) {
-	segs, _, ok := parseSegments(command, cwd)
+	segs, _, ok := terminal.ParseSegments(command, cwd)
 	if !ok {
 		// Ambiguity resolves to denial, but only when there is something worth
 		// being ambiguous about.
-		if label, has := destructiveKeyword(command); has {
+		if label, has := terminal.DestructiveText(command); has {
 			return "blocked: this command could not be parsed, and it names " + label +
 				".\nrun: split it into separate commands so each one can be checked", nil
 		}
@@ -37,8 +38,8 @@ func analyze(command, cwd string) (string, []string) {
 	return "", notices
 }
 
-func classifySegment(seg segment, aliases *aliasResolver, depth int) []*finding {
-	return stampScript(classifyVerbs(seg, aliases, depth), seg.fromScript)
+func classifySegment(seg terminal.Segment, aliases *aliasResolver, depth int) []*finding {
+	return stampScript(classifyVerbs(seg, aliases, depth), seg.FromScript)
 }
 
 // stampScript records where a finding came from, in a single place, so a new
@@ -53,9 +54,9 @@ func stampScript(out []*finding, fromScript bool) []*finding {
 	return out
 }
 
-func classifyVerbs(seg segment, aliases *aliasResolver, depth int) []*finding {
+func classifyVerbs(seg terminal.Segment, aliases *aliasResolver, depth int) []*finding {
 	out := classifyFS(seg)
-	if len(seg.argv) == 0 || commandName(seg.argv[0].text) != "git" {
+	if len(seg.Argv) == 0 || terminal.CommandName(seg.Argv[0].Text) != "git" {
 		return out
 	}
 	if f := classifyGit(seg); f != nil {
@@ -85,10 +86,10 @@ func judge(f *finding, cache *repoCache) (deny, notice string) {
 	for _, p := range f.paths {
 		// A device file holds nothing to lose, and it names itself absolutely, so
 		// an unknown working directory says nothing about it.
-		if isDeviceFile(p.text) {
+		if terminal.IsDevice(p.Text) {
 			continue
 		}
-		if !p.static && !f.fromScript {
+		if !p.Static && !f.fromScript {
 			return fmt.Sprintf("blocked: %s targets a path this hook cannot resolve (%s), so what it would delete is unknown."+
 				"\nrun: %s", f.label, describeUnresolved(p), f.rewrite), ""
 		}
@@ -122,7 +123,7 @@ func judge(f *finding, cache *repoCache) (deny, notice string) {
 
 	// The same rule, applied to the directory a static path lands in: a script
 	// names it out of its own text.
-	if f.dir == unknownDirText && f.fromScript {
+	if f.dir == terminal.UnknownDir && f.fromScript {
 		return "", ""
 	}
 
@@ -192,11 +193,11 @@ func describeAtRisk(tracked, untracked, ignored []string) (summary string, names
 
 // describeUnresolved names an unresolved word for a denial message, since
 // quoting its empty text would read as a path.
-func describeUnresolved(p word) string {
-	if p.text == "" {
+func describeUnresolved(p terminal.Word) string {
+	if p.Text == "" {
 		return "an unresolved expansion"
 	}
-	return fmt.Sprintf("%q", p.text)
+	return fmt.Sprintf("%q", p.Text)
 }
 
 func sample(names []string, n int) string {

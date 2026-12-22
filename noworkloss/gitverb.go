@@ -4,6 +4,7 @@ package noworkloss
 
 import (
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"path/filepath"
 	"strings"
 )
@@ -26,7 +27,7 @@ type finding struct {
 	label   string // the command, normalized for the message
 	haz     hazard
 	dir     string
-	paths   []word // path-scoped check; nil means the whole repository
+	paths   []terminal.Word // path-scoped check; nil means the whole repository
 	always  bool
 	reason  string // complete message, always-deny only
 	rewrite string
@@ -40,11 +41,11 @@ type gitCall struct {
 	verb     string
 	sub      string // leading operand, for verbs that dispatch on it
 	flags    map[string]bool
-	operands []word
+	operands []terminal.Word
 	dashDash bool
 	dir      string
 	static   bool
-	argv     []word
+	argv     []terminal.Word
 }
 
 func (g *gitCall) has(names ...string) bool {
@@ -59,14 +60,14 @@ func (g *gitCall) has(names ...string) bool {
 // parseGit walks git's global options to find the verb, applying -C and
 // --work-tree to the directory as it goes. Reports false when the text runs
 // out mid-option, which the caller treats as unparseable.
-func parseGit(argv []word, cwd string, gitEnv bool) (*gitCall, bool) {
+func parseGit(argv []terminal.Word, cwd string, gitEnv bool) (*gitCall, bool) {
 	g := &gitCall{flags: map[string]bool{}, dir: cwd, static: true}
 	if gitEnv {
-		g.dir = unknownDirText
+		g.dir = terminal.UnknownDir
 	}
 	i := 1
 	for ; i < len(argv); i++ {
-		t := argv[i].text
+		t := argv[i].Text
 		switch {
 		case t == "-C", t == "--work-tree":
 			if i+1 >= len(argv) {
@@ -75,17 +76,17 @@ func parseGit(argv []word, cwd string, gitEnv bool) (*gitCall, bool) {
 			g.dir = joinDir(g.dir, argv[i+1])
 			i++
 		case strings.HasPrefix(t, "--work-tree="):
-			g.dir = joinDir(g.dir, word{text: strings.TrimPrefix(t, "--work-tree="), static: argv[i].static})
-		case t == "--git-dir", t == "--namespace", t == "-c", t == "--exec-path":
+			g.dir = joinDir(g.dir, terminal.Word{Text: strings.TrimPrefix(t, "--work-tree="), Static: argv[i].Static})
+		case terminal.GitOptionTakesValue(t):
 			if i+1 >= len(argv) {
 				return nil, false
 			}
 			if t == "--git-dir" {
-				g.dir = unknownDirText
+				g.dir = terminal.UnknownDir
 			}
 			i++
 		case strings.HasPrefix(t, "--git-dir="):
-			g.dir = unknownDirText
+			g.dir = terminal.UnknownDir
 		case strings.HasPrefix(t, "-"):
 			// Any other global option is a flag with no separate value.
 		default:
@@ -93,7 +94,7 @@ func parseGit(argv []word, cwd string, gitEnv bool) (*gitCall, bool) {
 			g.argv = argv
 			g.flags, g.operands, g.dashDash, g.static = splitArgs(argv[i+1:])
 			if len(g.operands) > 0 {
-				g.sub = g.operands[0].text
+				g.sub = g.operands[0].Text
 			}
 			return g, true
 		}
@@ -102,14 +103,14 @@ func parseGit(argv []word, cwd string, gitEnv bool) (*gitCall, bool) {
 }
 
 // splitArgs separates flags from operands.
-func splitArgs(rest []word) (flags map[string]bool, operands []word, dashDash, static bool) {
+func splitArgs(rest []terminal.Word) (flags map[string]bool, operands []terminal.Word, dashDash, static bool) {
 	flags = map[string]bool{}
 	static = true
 	for _, a := range rest {
-		if !a.static {
+		if !a.Static {
 			static = false
 		}
-		t := a.text
+		t := a.Text
 		switch {
 		case dashDash:
 			operands = append(operands, a)
@@ -133,103 +134,66 @@ func splitArgs(rest []word) (flags map[string]bool, operands []word, dashDash, s
 	return flags, operands, dashDash, static
 }
 
-func joinDir(cwd string, w word) string {
-	if !w.static || w.text == "" {
-		return unknownDirText
+func joinDir(cwd string, w terminal.Word) string {
+	if !w.Static || w.Text == "" {
+		return terminal.UnknownDir
 	}
-	if filepath.IsAbs(w.text) {
-		return filepath.Clean(w.text)
+	if filepath.IsAbs(w.Text) {
+		return filepath.Clean(w.Text)
 	}
-	if cwd == unknownDirText {
-		return unknownDirText
+	if cwd == terminal.UnknownDir {
+		return terminal.UnknownDir
 	}
-	return filepath.Clean(filepath.Join(cwd, w.text))
+	return filepath.Clean(filepath.Join(cwd, w.Text))
 }
 
-// classifyGit returns what this git invocation puts at risk, or nil. Only
-// destructive verbs are enumerated; the rest fall through to allow.
-func classifyGit(seg segment) *finding {
-	g, ok := parseGit(seg.argv, seg.cwd, seg.relocated)
+// losses are the kinds of content the loses= of programs.xml names.
+var losses = map[string]hazard{
+	"tracked": hazTracked, "untracked": hazUntracked, "ignored": hazIgnored, "stash": hazStash,
+}
+
+// reaches are the commit checks the reach= of programs.xml names.
+var reaches = map[string]reachKind{"orphans": reachOrphans, "pushed": reachPushed}
+
+// tableFinding answers from the <destroys> entries of the verb.
+func tableFinding(g *gitCall, orig string) *finding {
+	has := func(f string) bool { return g.flags[f] || f == "--" && g.dashDash }
+	for _, d := range terminal.GitVerbNamed(g.verb).Destroys {
+		if d.Sub != "" && d.Sub != g.sub || !d.Holds(has) {
+			continue
+		}
+		label := d.Label
+		if label == "" {
+			label = strings.TrimSpace("git " + g.verb + " " + d.Sub)
+		}
+		f := &finding{
+			label: label, dir: g.dir,
+			rewrite: strings.NewReplacer("{cmd}", orig, "{verb}", g.verb).Replace(d.Instead),
+		}
+		for _, l := range d.Loses {
+			f.haz |= losses[l]
+		}
+		if kind, ok := reaches[d.Reach]; ok {
+			f.reach = &reachCheck{kind: kind}
+		}
+		return f
+	}
+	return nil
+}
+
+// classifyGit returns what this git invocation puts at risk, or nil. A verb
+// here is one whose answer needs its refspec, its branch or its paths.
+func classifyGit(seg terminal.Segment) *finding {
+	g, ok := parseGit(seg.Argv, seg.Cwd, seg.Relocated)
 	if !ok {
 		return nil
 	}
-	orig := shellJoin(seg.argv)
+	orig := shellJoin(seg.Argv)
+	if f := tableFinding(g, orig); f != nil {
+		return f
+	}
 
 	switch g.verb {
-	case "reset":
-		// Soft and mixed resets move the ref and leave the working tree
-		// alone; only the flags below overwrite files.
-		if !g.has("--hard", "--merge", "--keep") {
-			return nil
-		}
-		return &finding{
-			label: "git reset --hard", haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-reset" && ` + orig,
-		}
-
-	case "checkout":
-		if g.has("-b", "-B", "--orphan") {
-			return nil // creating a branch carries changes across, never drops them
-		}
-		label := "git checkout <ref>"
-		if g.dashDash || g.has("-f", "--force", "--ours", "--theirs") {
-			label = "git checkout -- <path>"
-		}
-		return &finding{
-			label: label, haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-checkout" && ` + orig,
-		}
-
-	case "switch":
-		if g.has("-c", "-C", "--create", "--force-create") {
-			return nil
-		}
-		return &finding{
-			label: "git switch", haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-switch" && ` + orig,
-		}
-
-	case "restore":
-		// --staged alone rewrites the index from HEAD and leaves the file on
-		// disk, so the content survives. Anything touching the worktree does not.
-		if g.has("--staged", "-S") && !g.has("--worktree", "-W") {
-			return nil
-		}
-		return &finding{
-			label: "git restore", haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-restore" && ` + orig,
-		}
-
-	case "clean":
-		if g.has("-n", "--dry-run", "-i", "--interactive") {
-			return nil
-		}
-		haz := hazUntracked
-		rewrite := `git stash push -u -m "pre-clean"`
-		if g.has("-x", "-X") {
-			haz |= hazIgnored
-			rewrite = `git stash push -a -m "pre-clean"`
-		}
-		return &finding{
-			label: "git clean", haz: haz, dir: g.dir,
-			rewrite: rewrite + `   # stashes them instead of deleting them`,
-		}
-
-	case "stash":
-		switch g.sub {
-		case "drop":
-			return &finding{
-				label: "git stash drop", haz: hazStash, dir: g.dir,
-				rewrite: "git stash pop   # apply it instead of discarding it",
-			}
-		case "clear":
-			return &finding{
-				label: "git stash clear", haz: hazStash, dir: g.dir,
-				rewrite: "git stash list   # apply or branch each entry first",
-			}
-		}
-		return nil // push/save/list/show/apply/pop/branch all preserve content
-
 	case "push":
 		if g.has("--force-with-lease", "--force-if-includes") {
 			return nil
@@ -245,7 +209,7 @@ func classifyGit(seg segment) *finding {
 		}
 		forced := g.has("-f", "--force")
 		for _, o := range g.operands {
-			if strings.HasPrefix(o.text, "+") && strings.Contains(o.text, ":") {
+			if strings.HasPrefix(o.Text, "+") && strings.Contains(o.Text, ":") {
 				forced = true
 			}
 		}
@@ -253,7 +217,7 @@ func classifyGit(seg segment) *finding {
 		for _, o := range g.operands {
 			// A refspec with nothing before the colon pushes nothing to dst,
 			// which deletes it.
-			if strings.HasPrefix(strings.TrimPrefix(o.text, "+"), ":") {
+			if strings.HasPrefix(strings.TrimPrefix(o.Text, "+"), ":") {
 				deleting = true
 			}
 		}
@@ -277,7 +241,7 @@ func classifyGit(seg segment) *finding {
 		}
 		return &finding{
 			label: "git push --force", dir: g.dir,
-			rewrite: shellJoin(replaceFlag(seg.argv, []string{"-f", "--force"}, "--force-with-lease")) +
+			rewrite: shellJoin(replaceFlag(seg.Argv, []string{"-f", "--force"}, "--force-with-lease")) +
 				"   # refuses if the remote moved since you last fetched",
 			reach: &reachCheck{kind: reachRef, remote: remote, dst: dst, src: src},
 		}
@@ -292,7 +256,7 @@ func classifyGit(seg segment) *finding {
 			return &finding{
 				label: "git branch -D " + name, dir: g.dir,
 				reach:   &reachCheck{kind: reachRef, ref: ref, ignore: []string{ref}},
-				rewrite: shellJoin(replaceFlag(seg.argv, []string{"-D", "-d", "--delete", "-f", "--force"}, "-d")) + "   # merged-only delete, or tag it first",
+				rewrite: shellJoin(replaceFlag(seg.Argv, []string{"-D", "-d", "--delete", "-f", "--force"}, "-d")) + "   # merged-only delete, or tag it first",
 			}
 		}
 		if g.has("-M") {
@@ -304,21 +268,10 @@ func classifyGit(seg segment) *finding {
 			return &finding{
 				label: "git branch -M " + name, dir: g.dir,
 				reach:   &reachCheck{kind: reachRef, ref: ref, ignore: []string{ref}},
-				rewrite: shellJoin(replaceFlag(seg.argv, []string{"-M"}, "-m")) + "   # refuses if the name is taken",
+				rewrite: shellJoin(replaceFlag(seg.Argv, []string{"-M"}, "-m")) + "   # refuses if the name is taken",
 			}
 		}
 		return nil
-
-	case "rebase", "merge", "pull", "cherry-pick", "revert", "am":
-		// The recovery halves of these verbs are how a wedged tree gets fixed;
-		// blocking them traps the session in the state it is leaving.
-		if g.has("--continue", "--abort", "--skip", "--quit", "--edit-todo") {
-			return nil
-		}
-		return &finding{
-			label: "git " + g.verb, haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-` + g.verb + `" && ` + orig,
-		}
 
 	case "rm":
 		if g.has("--cached") {
@@ -328,25 +281,6 @@ func classifyGit(seg segment) *finding {
 			label: "git rm", haz: hazTracked | hazUntracked, dir: g.dir,
 			paths:   g.operands,
 			rewrite: "git stash push -u -- " + shellJoin(g.operands),
-		}
-
-	case "checkout-index":
-		if !g.has("-f", "--force") {
-			return nil
-		}
-		return &finding{
-			label: "git checkout-index -f", haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-checkout-index" && ` + orig,
-		}
-
-	case "reflog":
-		if g.sub != "expire" && g.sub != "delete" {
-			return nil
-		}
-		return &finding{
-			label: "git reflog " + g.sub, dir: g.dir,
-			reach:   &reachCheck{kind: reachOrphans},
-			rewrite: "git fsck --unreachable --no-reflogs   # see what only the reflog is holding, and tag it first",
 		}
 
 	case "update-ref":
@@ -366,13 +300,6 @@ func classifyGit(seg segment) *finding {
 			rewrite: "git tag archive/<name> " + ref + " && " + orig + "   # keep a pointer, then delete",
 		}
 
-	case "filter-branch":
-		return &finding{
-			label: "git filter-branch", dir: g.dir,
-			reach:   &reachCheck{kind: reachPushed},
-			rewrite: "git push origin HEAD   # get the current history onto a remote first",
-		}
-
 	case "worktree":
 		if g.sub != "remove" || !g.has("-f", "--force") {
 			return nil // without --force git already refuses a dirty worktree
@@ -387,29 +314,15 @@ func classifyGit(seg segment) *finding {
 			rewrite: "git worktree remove <path>   # refuses while the worktree is dirty",
 		}
 
-	case "submodule":
-		if g.sub == "deinit" && g.has("-f", "--force") {
-			return &finding{
-				label: "git submodule deinit -f", haz: hazTracked, dir: g.dir,
-				rewrite: "git submodule deinit <path>   # refuses while the submodule is dirty",
-			}
-		}
-		if g.sub == "update" && g.has("-f", "--force") {
-			return &finding{
-				label: "git submodule update --force", haz: hazTracked, dir: g.dir,
-				rewrite: "git submodule update   # without --force",
-			}
-		}
-		return nil
 	}
 	return nil
 }
 
 // lastOperand returns the final statically-known operand.
-func lastOperand(operands []word) string {
+func lastOperand(operands []terminal.Word) string {
 	for i := len(operands) - 1; i >= 0; i-- {
-		if operands[i].static && operands[i].text != "" {
-			return operands[i].text
+		if operands[i].Static && operands[i].Text != "" {
+			return operands[i].Text
 		}
 	}
 	return ""
@@ -417,17 +330,17 @@ func lastOperand(operands []word) string {
 
 // replaceFlag swaps the earliest destructive flag it finds for a safe flag and
 // drops the rest, so the suggested command is the user's own command.
-func replaceFlag(argv []word, remove []string, add string) []word {
+func replaceFlag(argv []terminal.Word, remove []string, add string) []terminal.Word {
 	drop := set.New[string]()
 	for _, r := range remove {
 		drop.Add(r)
 	}
-	out := make([]word, 0, len(argv)+1)
+	out := make([]terminal.Word, 0, len(argv)+1)
 	added := false
 	for _, a := range argv {
-		if drop.Contains(a.text) {
+		if drop.Contains(a.Text) {
 			if !added {
-				out = append(out, word{text: add, static: true})
+				out = append(out, terminal.Word{Text: add, Static: true})
 				added = true
 			}
 			continue
@@ -435,16 +348,16 @@ func replaceFlag(argv []word, remove []string, add string) []word {
 		out = append(out, a)
 	}
 	if !added {
-		out = append(out, word{text: add, static: true})
+		out = append(out, terminal.Word{Text: add, Static: true})
 	}
 	return out
 }
 
 // shellJoin renders argv back into something copy-pasteable.
-func shellJoin(argv []word) string {
+func shellJoin(argv []terminal.Word) string {
 	parts := make([]string, 0, len(argv))
 	for _, a := range argv {
-		parts = append(parts, shellQuote(a.text))
+		parts = append(parts, shellQuote(a.Text))
 	}
 	return strings.Join(parts, " ")
 }

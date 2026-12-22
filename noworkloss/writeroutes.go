@@ -5,6 +5,7 @@ package noworkloss
 import (
 	"encoding/json"
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"strings"
 )
 
@@ -82,17 +83,17 @@ func evaluateWrites(command, cwd string) (reason string) {
 
 func analyzeWrites(command, cwd string) string {
 	roots := guardedRoots(cwd)
-	segs, blockers, ok := parseSegments(command, cwd)
+	segs, blockers, ok := terminal.ParseSegments(command, cwd)
 	if !ok {
 		return "blocked: this command does not parse as shell, so the files it would write cannot be resolved. " + useTheTools
 	}
 	// A blocker found inside a script FILE is the program's own text, not this
 	// command's, and this hook does not sandbox what it starts.
 	for _, b := range blockers {
-		if b.fromScript {
+		if b.FromScript {
 			continue
 		}
-		return "blocked: the command runs " + b.text + ". " + useTheTools
+		return "blocked: the command runs " + b.Text + ". " + useTheTools
 	}
 	aliases := newAliasResolver()
 	for _, seg := range segs {
@@ -121,7 +122,7 @@ func judgeWrite(w write, roots []string) string {
 		return "blocked: " + w.route + " runs " + w.opaque + ". " + useTheTools
 	}
 	if w.whole {
-		if w.dir == unknownDirText {
+		if w.dir == terminal.UnknownDir {
 			if w.fromScript {
 				return ""
 			}
@@ -133,18 +134,18 @@ func judgeWrite(w write, roots []string) string {
 		return ""
 	}
 	for _, p := range w.paths {
-		if !p.static {
+		if !p.Static {
 			if w.fromScript {
 				continue
 			}
-			return "blocked: " + w.route + " writes a path built from an expansion (" + p.text + "), so this hook cannot tell whether it lands in the working tree. " + useTheTools
+			return "blocked: " + w.route + " writes a path built from an expansion (" + p.Text + "), so this hook cannot tell whether it lands in the working tree. " + useTheTools
 		}
-		abs := abs(w.dir, p.text)
+		abs := terminal.Abs(w.dir, p.Text)
 		if abs == "" {
 			if w.fromScript {
 				continue
 			}
-			return "blocked: " + w.route + " writes " + p.text + ", which resolves against a directory that is not statically known. " + useTheTools
+			return "blocked: " + w.route + " writes " + p.Text + ", which resolves against a directory that is not statically known. " + useTheTools
 		}
 		if isProtectedConfig(abs) {
 			return settingsReason(w.route + " writes " + abs)
@@ -176,7 +177,7 @@ func editToolReason(in hookInput, ti toolInput) string {
 		if p == "" {
 			continue
 		}
-		a := abs(in.Cwd, p)
+		a := terminal.Abs(in.Cwd, p)
 		if a == "" {
 			continue
 		}

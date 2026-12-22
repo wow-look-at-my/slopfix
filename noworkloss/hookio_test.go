@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 func captureStdout(t *testing.T, fn func()) string {
@@ -62,11 +63,11 @@ func TestInternalErrorDeniesAndNamesTheVerb(t *testing.T) {
 // The recover in evaluate is the last line of defence: a panic while checking
 // a destructive command must deny, and a panic elsewhere must not.
 func TestPanicPathDeniesOnlyForDestructiveCommands(t *testing.T) {
-	label, destructive := destructiveKeyword("git reset --hard origin/master")
+	label, destructive := terminal.DestructiveText("git reset --hard origin/master")
 	require.True(t, destructive)
 	assert.Equal(t, "git reset --hard", label)
 
-	_, destructive = destructiveKeyword("npm run build")
+	_, destructive = terminal.DestructiveText("npm run build")
 	assert.False(t, destructive)
 }
 

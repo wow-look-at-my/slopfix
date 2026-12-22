@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // statusReadTools are the non-Bash tools whose entire product is "what is
@@ -35,38 +36,6 @@ var statusReadTools = set.Of(
 	"tasklist",
 )
 
-// statusReadCommands are the Bash spellings of the same question, in statement
-// position. Every entry runs `gh`: `git` reads local objects.
-var statusReadCommands = []string{
-	"gh wait-ci",
-	"gh pr view",
-	"gh pr checks",
-	"gh pr status",
-	"gh pr list",
-	"gh run view",
-	"gh run list",
-	"gh run watch",
-}
-
-// contentSubcommands read a run's OUTPUT rather than its state, which a
-// finished run does not change.
-var contentSubcommands = set.Of(
-	"log", "grep", "annotations", "artifacts", "jobs", "workflows",
-)
-
-// afterWaitCI is the subcommand word following `gh wait-ci`, lowercased, or
-// "" when the command names none.
-func afterWaitCI(lower string, at int) string {
-	rest := strings.TrimSpace(lower[at+len("gh wait-ci"):])
-	for _, f := range strings.Fields(rest) {
-		if strings.HasPrefix(f, "-") {
-			continue
-		}
-		return f
-	}
-	return ""
-}
-
 var (
 	reSlugNum   = regexp.MustCompile(`([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)`)
 	reOwner     = regexp.MustCompile(`"owner"\s*:\s*"([^"]+)"`)
@@ -77,61 +46,19 @@ var (
 	reSHA       = regexp.MustCompile(`\b([0-9a-f]{7,40})\b`)
 	reHasDigit  = regexp.MustCompile(`[0-9]`)
 	reHasHexAZ  = regexp.MustCompile(`[a-f]`)
-	reStatement = regexp.MustCompile(`(^|[|;&(]\s*|&&\s*|\|\|\s*)$`)
 )
 
 // isStatusRead reports whether this call's only product is a current-state answer.
 func isStatusRead(c toolCall) bool {
 	name := strings.ToLower(c.name)
 	if name == "bash" {
-		return namesAStatusCommand(commandOf(c.input))
+		return len(terminal.StatusReads(commandOf(c.input))) > 0
 	}
 	// An MCP tool arrives as mcp__<server>__<Tool>; the bare trailing name identifies it.
 	if i := strings.LastIndex(name, "__"); i >= 0 {
 		name = name[i+2:]
 	}
 	return statusReadTools.Contains(name)
-}
-
-// namesAStatusCommand reports whether cmd runs a status command in statement position.
-func namesAStatusCommand(cmd string) bool {
-	return len(statusStatements(cmd)) > 0
-}
-
-// statusStatements returns the text of each status command cmd runs, from its command word to the end of that statement.
-// The bound is what makes the subject the command's own: it must sit in the arguments of the GitHub read itself.
-func statusStatements(cmd string) []string {
-	lower := strings.ToLower(cmd)
-	var out []string
-	for _, want := range statusReadCommands {
-		for i := 0; ; {
-			j := strings.Index(lower[i:], want)
-			if j < 0 {
-				break
-			}
-			at := i + j
-			i = at + len(want)
-			if !reStatement.MatchString(lower[:at]) {
-				continue
-			}
-			if want == "gh wait-ci" && contentSubcommands.Contains(afterWaitCI(lower, at)) {
-				continue
-			}
-			out = append(out, cmd[at:at+statementLen(cmd[at:])])
-		}
-	}
-	return out
-}
-
-// statementLen is how far a statement runs from the start of s: anything that begins a new command ends it.
-func statementLen(s string) int {
-	for i := range len(s) {
-		switch s[i] {
-		case ';', '\n', '|', '&', ')', '`':
-			return i
-		}
-	}
-	return len(s)
 }
 
 // reCommand is hoisted because the ledger walk reads every Bash call in the window.

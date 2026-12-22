@@ -3,11 +3,12 @@
 package noworkloss
 
 import (
-	"github.com/wow-look-at-my/go-containers/set"
-	"github.com/wow-look-at-my/slopfix/shellwalk"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // An interpreter handed a script writes whatever the script says, and the script
@@ -16,62 +17,33 @@ import (
 // FILE is followed when it is shell (see segment.go) and judged by where it
 // lives when it is not.
 
-// evalFlags names, per interpreter, the flags that hand it a program rather than
-// a file. The set is per-tool because the spelling is: ruby's -E sets an
-// encoding while perl's runs code.
-var evalFlags = map[string][]string{
-	"node":      {"-e", "--eval", "-p", "--print"},
-	"nodejs":    {"-e", "--eval", "-p", "--print"},
-	"bun":       {"-e", "--eval", "-p", "--print"},
-	"deno":      {"--eval"},
-	"ruby":      {"-e"},
-	"perl":      {"-e", "-E"},
-	"python":    {"-c"},
-	"php":       {"-r"},
-	"lua":       {"-e"},
-	"luajit":    {"-e"},
-	"tclsh":     {},
-	"rscript":   {"-e"},
-	"osascript": {"-e"},
-	"ts-node":   {"-e"},
-	"tsx":       {"-e"},
-	"jq":        nil, // jq has no way to write a file; listed so nobody adds a flag
-}
-
-// Editors exist to rewrite the file they open, so they are writers by default
-// rather than by flag.
-var editors = set.Of[string]("ed", "ex", "vi", "vim", "nvim",
-	"emacs", "emacsclient")
-
-func interpreterWrites(seg segment, name string, rest []word, roots []string) ([]write, bool) {
+func interpreterWrites(seg terminal.Segment, name string, rest []terminal.Word, roots []string) ([]write, bool) {
 	name = stripVersion(name)
-	if editors.Contains(name) {
-		return editorWrites(seg, name, rest), true
-	}
-	flags, ok := evalFlags[name]
-	if !ok {
+	p, _ := terminal.ProgramNamed(name)
+	switch p.Kind {
+	case terminal.KindEditor:
+		return editorWrites(seg, name, p, rest), true
+	case terminal.KindInterpreter:
+	default:
 		return nil, false
 	}
-	if flags == nil {
-		return nil, true // recognised and unable to write
-	}
 	for _, a := range rest {
-		for _, f := range flags {
-			if a.text == f || strings.HasPrefix(a.text, f+"=") {
+		for _, f := range p.EvalFlags {
+			if a.Text == f || strings.HasPrefix(a.Text, f+"=") {
 				return []write{{route: name + " " + f, opaque: "an inline " + name + " script; the files it writes are named in code this hook cannot resolve"}}, true
 			}
 		}
 		// `deno eval` and the like put the program behind a subcommand.
-		if a.text == "eval" && name == "deno" {
-			return []write{{route: "deno eval", opaque: "an inline deno script; the files it writes are named in code this hook cannot resolve"}}, true
+		if slices.Contains(p.EvalSubcommands, a.Text) {
+			return []write{{route: name + " " + a.Text, opaque: "an inline " + name + " script; the files it writes are named in code this hook cannot resolve"}}, true
 		}
-		if a.text == "-" {
+		if a.Text == "-" {
 			return []write{{route: name + " -", opaque: "a " + name + " script read from stdin, which is not in the command text"}}, true
 		}
 	}
 	// A pipe or a `< file` redirect only carries a SCRIPT when the interpreter
 	// was given nothing else to run. A named script means stdin is its input.
-	if seg.stdinScript && !namesAScript(rest) {
+	if seg.StdinScript && !terminal.NamesAScript(rest) {
 		return []write{{route: name + " (stdin)", opaque: "a " + name + " script piped in on stdin, which is not in the command text"}}, true
 	}
 	return scratchScriptWrites(seg, name, rest, roots), true
@@ -82,13 +54,13 @@ func interpreterWrites(seg segment, name string, rest []word, roots []string) ([
 // content into the tree. A script that lives inside the tree is not this -- it
 // got there through Write or Edit and is visible in the diff. A system script
 // is the tool it belongs to, so only a scratch script denies.
-func scratchScriptWrites(seg segment, name string, rest []word, roots []string) []write {
-	_, operands := scanArgs(rest, noFlags)
+func scratchScriptWrites(seg terminal.Segment, name string, rest []terminal.Word, roots []string) []write {
+	_, operands := terminal.ScanFlagless(rest)
 	for _, o := range operands {
-		if !o.static {
+		if !o.Static {
 			return []write{{route: name, opaque: "a " + name + " script path built from an expansion, so what it runs is not in the command text"}}
 		}
-		p := abs(seg.cwd, o.text)
+		p := terminal.Abs(seg.Cwd, o.Text)
 		if _, guarded := insideGuarded(roots, p); guarded {
 			break // a script in the tree got there through Write or Edit
 		}
@@ -96,29 +68,17 @@ func scratchScriptWrites(seg segment, name string, rest []word, roots []string) 
 			break // the harness tells the session to put temp files here
 		}
 		if p != "" && isScratchPath(p) {
-			return []write{{route: name + " " + o.text, opaque: "a " + name + " script under a temporary directory; write the file with Write or Edit instead of generating it from a scratch script"}}
+			return []write{{route: name + " " + o.Text, opaque: "a " + name + " script under a temporary directory; write the file with Write or Edit instead of generating it from a scratch script"}}
 		}
 		break // the leading operand is the script; the rest are its arguments
 	}
 	return nil
 }
 
-// namesAScript reports whether the invocation already carries a file for the
-// interpreter to run. A stdin marker names stdin rather than a script.
-func namesAScript(rest []word) bool {
-	shared := make([]shellwalk.Word, len(rest))
-	for i, a := range rest {
-		shared[i] = shellwalk.Word{Text: a.text, Static: a.static}
-	}
-	return shellwalk.NamesAScript(shared)
-}
-
-func editorWrites(seg segment, name string, rest []word) []write {
-	// -s is silent/script mode for ed, ex and vim and takes no value; reading it
-	valueFlags := set.Of[string]("-c", "--command", "--eval", "-u", "-i", "--load")
-	flags, operands := scanArgs(rest, valueFlags)
+func editorWrites(seg terminal.Segment, name string, p *terminal.Program, rest []terminal.Word) []write {
+	flags, operands := p.ScanArgs(rest)
 	if len(operands) > 0 {
-		return []write{{route: name, paths: operands, dir: seg.cwd}}
+		return []write{{route: name, paths: operands, dir: seg.Cwd}}
 	}
 	// No file operand and a script to run means the target is named inside the
 	// script. No file and no script means the invocation edits nothing at all --
@@ -128,7 +88,7 @@ func editorWrites(seg segment, name string, rest []word) []write {
 			return []write{{route: name, opaque: "an " + name + " session whose target file is named in its script rather than on the command line"}}
 		}
 	}
-	if seg.stdinScript {
+	if seg.StdinScript {
 		return []write{{route: name, opaque: "an " + name + " session driven from stdin, so its target file is not in the command text"}}
 	}
 	return nil
@@ -178,28 +138,4 @@ func stripVersion(name string) string {
 		return strings.ToLower(name)
 	}
 	return strings.ToLower(trimmed)
-}
-
-// allowedFormatter names the tools that rewrite files by design. Every tool
-// below writes only a canonical reformat, which is what separates them from
-// `sed -i`. A tool absent from the list denies, and runs through a recipe.
-func allowedFormatter(name string, rest []word) bool {
-	sub := ""
-	if len(rest) > 0 {
-		sub = rest[0].text
-	}
-	switch stripVersion(name) {
-	case "gofmt", "goimports", "shfmt", "rustfmt", "clang-format", "prettier", "dprint", "biome":
-		return true
-	case "go-toolchain":
-		// The org's Go entry point: it tidies go.mod and formats source, so it writes files the command never named.
-		return true
-	case "go":
-		return sub == "generate" || sub == "fmt" || sub == "mod"
-	case "cargo":
-		return sub == "fmt"
-	case "terraform":
-		return sub == "fmt"
-	}
-	return false
 }
