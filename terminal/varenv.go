@@ -315,7 +315,7 @@ func soleCmdSubst(wd *syntax.Word) (*syntax.CmdSubst, bool) {
 	return sub, ok
 }
 
-// resolveWord renders a word the way wordText does, except a plain $NAME
+// resolveWord renders a word the way WordText does, except a plain $NAME
 // reference takes vars[NAME]. Anything else stays unresolved.
 func resolveWord(wd *syntax.Word, vars varTable) Word {
 	if wd == nil {
