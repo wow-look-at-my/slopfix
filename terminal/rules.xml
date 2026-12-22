@@ -1,0 +1,1695 @@
+<?xml version="1.1" encoding="UTF-8"?>
+<rules xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="rules.xsd" case="sensitive">
+	<!-- Cross-cutting tests: compounds, redirects, pipes, passthrough -->
+	<test cmd="git status &amp;&amp; git diff" expect="allow"/>
+	<test cmd="git status &amp;&amp; python --version" expect="deny"/>
+	<test cmd="git status || git diff" expect="allow"/>
+	<test cmd="git fetch origin latest &amp;&amp; git show HEAD" expect="allow"/>
+	<test cmd="ls &amp;&amp; cat file.txt" expect="allow"/>
+	<test cmd="git status &amp;&amp; gh run view 123" expect="deny"/>
+	<test cmd="git status &amp;&amp; git diff &amp;&amp; git log" expect="allow"/>
+	<test cmd="git status; git diff" expect="allow"/>
+	<test cmd="cd some/folder &amp;&amp; git diff Config/DefaultEngine.ini" expect="allow"/>
+	<test cmd="git log $(echo test)" expect=""/>
+	<test cmd="git log | python" expect="deny"/>
+	<test cmd="echo foo > file.txt" expect=""/>
+	<test cmd="echo foo >> file.txt" expect=""/>
+	<test cmd="sort input.txt > output.txt" expect=""/>
+	<test cmd="ls > /tmp/out.txt" expect="allow"/>
+	<test cmd="ls >> /tmp/out.txt" expect="allow"/>
+	<test cmd="ls > /dev/null" expect="allow"/>
+	<test cmd="ls > /tmp/sub/out.txt" expect="allow"/>
+	<test cmd="ls 2> /tmp/err.txt" expect="allow"/>
+	<test cmd="ls &amp;> /tmp/out.txt" expect="allow"/>
+	<test cmd="ls &amp;>> /tmp/out.txt" expect="allow"/>
+	<test cmd="ls > /etc/foo.txt" expect=""/>
+	<test cmd="ls > out.txt" expect=""/>
+	<test cmd="ls > /tmp/../etc/passwd" expect=""/>
+	<test cmd='gh api --hostname github.com -H "Accept: application/vnd.github.raw+json" "repos/hagezi/dns-blocklists/contents/wildcard/pro.mini-onlydomains.txt" 2>/dev/null > /tmp/hagezi.txt &amp;&amp; wc -l /tmp/hagezi.txt' expect="allow"/>
+	<test cmd="echo hello | grep hello" expect="allow"/>
+	<test cmd="git log | head" expect="allow"/>
+	<test cmd='git show 54d7aa918a94 --stat &amp;&amp; echo "---" &amp;&amp; git show 54d7aa918a94 -- path/to/file.cpp' expect="allow"/>
+
+	<!-- Denied processes, in every spelling the enumeration approach misses. -->
+	<test cmd="until ! pgrep -f make.bash; do sleep 15; done" expect="deny"/>
+	<test cmd="git status &amp;&amp; until false; do sleep 1; done" expect="deny"/>
+	<test cmd="while true; do sleep 1; done" expect="deny"/>
+	<test cmd="true" expect="deny"/>
+	<test cmd=":" expect="deny"/>
+	<test cmd="false" expect="deny"/>
+	<test cmd="true &amp;&amp; :" expect="deny"/>
+	<test cmd="set -o pipefail&#10;true" expect="deny"/>
+	<test cmd="X=1; :" expect="deny"/>
+	<test cmd="while :; do sleep 1; done" expect="deny"/>
+	<test cmd="git status; true" expect="allow"/>
+	<test cmd="git status &amp;&amp; :" expect=""/>
+	<test cmd="true $(git status)" expect=""/>
+	<test cmd=": &gt; out.log" expect=""/>
+	<test cmd="! :" expect=""/>
+	<test cmd="while git status; do :; done" expect=""/>
+	<test cmd='sed -n 100,150p internal/trash/freedesktop_test.go; echo ===; git show 4ecc41f:internal/trash/freedesktop.go | grep -n "dispose" | head' expect=""/>
+	<test cmd='sed -n 100,150p internal/trash/freedesktop_test.go; :; git show 4ecc41f:internal/trash/freedesktop.go | grep -n "dispose" | head' expect=""/>
+	<test cmd="go build ./... || true" expect="deny"/>
+	<test cmd="grep -rn until docs/" expect="allow"/>
+	<test cmd="python --version" expect="deny"/>
+	<test cmd="python3 script.py" expect="deny"/>
+	<test cmd="python3.11 -c 'print(1)'" expect="deny"/>
+	<test cmd="/usr/bin/python3 script.py" expect="deny"/>
+	<test cmd="env python3 script.py" expect="deny"/>
+	<test cmd="env FOO=1 python3 script.py" expect="deny"/>
+	<test cmd="PYTHONPATH=/x python3 script.py" expect="deny"/>
+	<test cmd="sudo -E python3 script.py" expect="deny"/>
+	<test cmd="uv run python script.py" expect="deny"/>
+	<!-- A wrapper's VALUE stood where the program should be until shellwalk was shared: these resolved to `10` and `5`, not python. -->
+	<test cmd="nice -n 10 python3 script.py" expect="deny"/>
+	<test cmd="timeout 5 python3 script.py" expect="deny"/>
+	<test cmd="timeout -k 1 5 python3 script.py" expect="deny"/>
+	<test cmd="xargs -n 1 python3 script.py" expect="deny"/>
+	<test cmd="git status &amp;&amp; python3 script.py" expect="deny"/>
+	<test cmd="git log | python3 -" expect="deny"/>
+	<test cmd="echo $(python3 -c 'print(1)')" expect="deny"/>
+	<test cmd="for f in *.txt; do python3 x.py; done" expect="deny"/>
+	<test cmd="python3 - &lt;&lt;'PY'&#10;print(1)&#10;PY" expect="deny"/>
+	<test cmd="cat pythonic.txt" expect="allow"/>
+	<test cmd="ls /usr/bin/python3" expect="allow"/>
+
+	<!-- Inline scripts are denied; the same interpreter running a FILE is not. -->
+	<test cmd="node -e 'console.log(1)'" expect="deny"/>
+	<test cmd="node --eval 'console.log(1)'" expect="deny"/>
+	<test cmd="node -p '1+1'" expect="deny"/>
+	<test cmd="/usr/local/bin/node -e '1'" expect="deny"/>
+	<test cmd="echo 'console.log(1)' | node" expect="deny"/>
+	<test cmd="node - &lt; script.js" expect="deny"/>
+	<test cmd="ruby -e 'puts 1'" expect="deny"/>
+	<test cmd="perl -e 'print 1'" expect="deny"/>
+	<test cmd="perl -pe 's/a/b/' file.txt" expect="deny"/>
+	<test cmd="perl -lane 'print $F[0]' file.txt" expect="deny"/>
+	<test cmd="php -r 'echo 1;'" expect="deny"/>
+	<test cmd="deno eval 'console.log(1)'" expect="deny"/>
+	<test cmd="bun -e 'console.log(1)'" expect="deny"/>
+	<test cmd="node script.js" expect=""/>
+	<!-- Feeding a NAMED script its input is not handing node a program: the
+	     program is script.js, right there in the command text. This is how a hook
+	     gets tested with the payload it will really receive. -->
+	<test cmd="printf '{&quot;a&quot;:1}' | node hook.ts" expect=""/>
+	<test cmd="node hook.ts &lt; payload.json" expect=""/>
+	<test cmd="node --experimental-strip-types tool.ts" expect=""/>
+	<test cmd="node /home/user/.claude/setup/claude-md-budget.ts" expect=""/>
+	<test cmd="ruby script.rb" expect=""/>
+	<test cmd="perl script.pl" expect="deny"/>
+	<test cmd="perl5.36 script.pl" expect="deny"/>
+	<test cmd="command perl script.pl" expect="deny"/>
+	<test cmd="\perl script.pl" expect="deny"/>
+	<test cmd="command -v perl" expect=""/>
+	<test cmd="perlcritic file" expect=""/>
+	<test cmd="shred /tmp/secret" expect="deny"/>
+	<test cmd="sudo shred /tmp/secret" expect="deny"/>
+	<test cmd="srm /tmp/secret" expect="deny"/>
+	<test cmd="shredder f" expect=""/>
+
+	<!-- What clean-bash says when it refuses a command. Each names the way
+	     that works, or the model retries the same command. -->
+	<refusal rule="heredoc">Heredocs are banned in this environment. Write file content with the Write/Edit tools; for command stdin use printf '%s' ... | cmd or a temp file.</refusal>
+	<refusal rule="git_rm">git rm --pathspec-from-file hides which files it deletes, so it cannot be rewritten to recycler trash. Name the paths: git rm &lt;path>... is rewritten to git rm --cached plus recycler trash.</refusal>
+	<refusal rule="truncate_zero">truncate -s 0 empties a file in place, destroying its contents unrecoverably. Use recycler trash &lt;path> instead, which moves it to the recycle bin.</refusal>
+	<refusal rule="rm_flag">This rm carries a flag that cannot be translated to recycler trash. rm is rewritten to recycler trash (which understands only paths), so only -r/-R/--recursive, -f/--force, -v/--verbose, -i/-I/--interactive, and -- are accepted. Rerun with just the paths.</refusal>
+	<refusal rule="toolchain_capture">go-toolchain's full output has to land in the transcript: a grep over a captured run shows only what you already expected to find and hides the rest. A pipe or a redirect is stripped for you, but a $(...) or &lt;(...) capture feeds a value to the rest of the script and cannot be. Run `go-toolchain` bare and read the output.</refusal>
+
+	<!-- Programs that may not run, and programs that may not be handed a script.
+	     Matched by resolved PROCESS NAME, so one entry covers every spelling:
+	     an absolute path, an env/sudo/uv-run wrapper, a version suffix. Deny is
+	     evaluated over the whole parse tree, including the constructs the allow
+	     path refuses to read (command substitution, subshells, redirects):
+	     otherwise a denied program would be one `$(...)` away from running. -->
+	<deny>
+		<rule command="python"
+			message="Python is not available here. Use jq for JSON and node for scripts."/>
+		<rule command="perl"
+			message="perl is banned in this environment."/>
+		<rule command="shred"
+			message="shred destroys data unrecoverably by design and is banned in this environment. There is no safe equivalent; if the file must go, use recycler trash &lt;path> and it can be restored."/>
+		<rule command="srm"
+			message="srm destroys data unrecoverably by design and is banned in this environment. There is no safe equivalent; if the file must go, use recycler trash &lt;path> and it can be restored."/>
+
+		<!-- The harness re-invokes the session when a background command exits.
+		     A shell that waits for it holds the turn open, so the wake-up lands
+		     on a blocked turn and the session deadlocks until a human ends it. -->
+		<rule command="until"
+			message="Do not wait in the shell. End the turn and read the output when the command reports, or use gh wait-ci for CI."/>
+
+		<!-- A tool call that runs nothing but a no-op. clean-bash drops a no-op
+		     from a list that does real work, so only a whole no-op is refused. -->
+		<rule command="true" wholeCommand="true"
+			message="This command does nothing. Run the real one, or say what is blocking."/>
+		<rule command="false" wholeCommand="true"
+			message="This command does nothing. Run the real one, or say what is blocking."/>
+		<rule command=":" wholeCommand="true"
+			message="This command does nothing. Run the real one, or say what is blocking."/>
+
+		<!-- node and ruby themselves stay usable; this environment's own
+		     hooks are `node file.ts`. What is denied is handing them a script:
+		     writing a multi-page program into a shell argument, running it, then
+		     rewriting the whole thing to change one line, costs more tokens than
+		     the task and leaves nothing reviewable behind. Put it in a file. -->
+		<rule command="node" inlineScript="true" evalFlags="-e,--eval,-p,--print"
+			message="Write the script to a file and run it, or use an Edit/Write tool. Inline -e/--eval programs are unreviewable and get rewritten wholesale on every tweak."/>
+		<rule command="ruby" inlineScript="true" evalFlags="-e"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+		<rule command="php" inlineScript="true" evalFlags="-r"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+		<rule command="deno" inlineScript="true" evalFlags="-e,--eval" evalSubcommands="eval"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+		<rule command="bun" inlineScript="true" evalFlags="-e,--eval"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+		<rule command="tsx" inlineScript="true" evalFlags="-e,--eval"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+		<rule command="ts-node" inlineScript="true" evalFlags="-e,--eval"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+		<rule command="lua" inlineScript="true" evalFlags="-e"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+		<rule command="Rscript" inlineScript="true" evalFlags="-e"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+		<rule command="osascript" inlineScript="true" evalFlags="-e"
+			message="Write the script to a file and run it, or use an Edit/Write tool."/>
+
+		<!-- Deleting a branch is the user's call, local or remote, in every
+		     spelling: a delete flag, an empty source refspec, a prune, a ref
+		     update, and the REST and GraphQL calls behind them. -->
+		<rule name="git">
+			<test cmd="git push origin --delete feature" expect="deny"/>
+			<test cmd="git push --delete origin feature" expect="deny"/>
+			<test cmd="git push -d origin feature" expect="deny"/>
+			<test cmd="git push -fd origin feature" expect="deny"/>
+			<test cmd="git push origin :feature" expect="deny"/>
+			<test cmd="git push origin +:refs/heads/feature" expect="deny"/>
+			<test cmd="git push --prune origin" expect="deny"/>
+			<test cmd="git push --mirror origin" expect="deny"/>
+			<test cmd="git -C /repo push origin --delete feature" expect="deny"/>
+			<test cmd="git -c push.default=current -C /repo push origin --delete feature" expect="deny"/>
+			<test cmd="cd /repo &amp;&amp; git push origin --delete feature" expect="deny"/>
+			<test cmd="git push origin bf92470:refs/heads/feature" expect=""/>
+			<test cmd="git push -u origin feature" expect=""/>
+			<test cmd="git push --force-with-lease origin feature" expect=""/>
+			<test cmd="git push --dry-run origin main" expect="allow"/>
+			<test cmd="git branch -d feature" expect="deny"/>
+			<test cmd="git branch -D feature" expect="deny"/>
+			<test cmd="git branch --delete feature" expect="deny"/>
+			<test cmd="git branch -m old new" expect=""/>
+			<test cmd="git branch -a" expect="allow"/>
+			<test cmd="git update-ref -d refs/heads/feature" expect="deny"/>
+			<test cmd="git update-ref --delete refs/heads/feature" expect="deny"/>
+			<flagsWithValue>
+				<flag name="-C" />
+				<flag name="-c" />
+				<flag name="--git-dir" />
+				<flag name="--work-tree" />
+				<flag name="--namespace" />
+			</flagsWithValue>
+			<rule name="push">
+				<refuse message="Deleting a branch is the user's call. Tell the user which branch and why, and leave it to them.">
+					<flag name="--delete" />
+					<flag name="-d" />
+					<flag name="--prune" />
+					<flag name="--mirror" />
+				</refuse>
+				<refuse message="An empty source deletes the remote branch. Deleting a branch is the user's call. Tell the user which branch and why, and leave it to them.">
+					<argPrefix>:</argPrefix>
+					<argPrefix>+:</argPrefix>
+				</refuse>
+			</rule>
+			<rule name="branch">
+				<refuse message="Deleting a branch is the user's call. Tell the user which branch and why, and leave it to them.">
+					<flag name="--delete" />
+					<flag name="-d" />
+					<flag name="-D" />
+				</refuse>
+			</rule>
+			<rule name="update-ref">
+				<refuse message="Deleting a branch is the user's call. Tell the user which branch and why, and leave it to them.">
+					<flag name="--delete" />
+					<flag name="-d" />
+				</refuse>
+			</rule>
+			<rule name="revert">
+				<test cmd="git revert HEAD" expect="deny"/>
+				<test cmd="git revert --no-edit abc123 def456" expect="deny"/>
+				<test cmd="git -C /repo revert HEAD" expect="deny"/>
+				<test cmd="git commit -m revert" expect=""/>
+				<refuse message="A session never runs git revert. Leave the commits as they are and tell the user.">
+					<argSubstring></argSubstring>
+				</refuse>
+			</rule>
+		</rule>
+		<rule name="gh">
+			<test cmd="gh api -X DELETE repos/o/r/git/refs/heads/feature" expect="deny"/>
+			<test cmd="gh api --method DELETE /repos/o/r/git/refs/heads/feature" expect="deny"/>
+			<test cmd="gh api --method=delete repos/o/r/git/refs/heads/feature" expect="deny"/>
+			<test cmd="gh api -XDELETE repos/o/r/git/refs/heads/feature" expect="deny"/>
+			<test cmd="gh api repos/o/r/git/refs/heads/feature" expect="allow"/>
+			<test cmd="gh api -X DELETE repos/o/r/issues/comments/9" expect=""/>
+			<test cmd="gh api graphql -f query='mutation { deleteRef(input: {refId: &quot;R&quot;}) { clientMutationId } }'" expect="deny"/>
+			<rule name="api">
+				<refuse message="Deleting a branch is the user's call. Tell the user which branch and why, and leave it to them.">
+					<flagValue>
+						<flag name="-X" />
+						<flag name="--method" />
+						<value>DELETE</value>
+					</flagValue>
+					<argSubstring>/git/refs/</argSubstring>
+				</refuse>
+				<refuse message="Deleting a branch is the user's call. Tell the user which branch and why, and leave it to them.">
+					<argSubstring>deleteRef</argSubstring>
+				</refuse>
+			</rule>
+		</rule>
+	</deny>
+
+	<!-- Rules that prompt rather than decide. Empty on purpose: everything not
+	     allowed already reaches the user, so an entry here only earns its place
+	     by making a specific request louder than the default prompt. -->
+	<ask>
+	</ask>
+
+	<allow>
+	<!-- Readonly inspection commands -->
+	<rule name="ls" allowedFlags="*"/>
+	<rule name="cat" allowedFlags="*"/>
+	<rule name="head" allowedFlags="*"/>
+	<rule name="tail" allowedFlags="*"/>
+	<!-- file -C writes a compiled magic database. -->
+	<rule name="file" allowedFlags="*">
+		<test cmd="file README.md" expect="allow"/>
+		<test cmd="file -C -m magic" expect=""/>
+		<deniedFlags>
+			<flag name="-C" />
+			<flag name="--compile" />
+		</deniedFlags>
+	</rule>
+	<rule name="wc" allowedFlags="*"/>
+	<rule name="stat" allowedFlags="*"/>
+	<rule name="du" allowedFlags="*"/>
+	<rule name="df" allowedFlags="*"/>
+	<rule name="uname" allowedFlags="*"/>
+	<rule name="uptime" allowedFlags="*"/>
+	<rule name="sw_vers" allowedFlags="*"/>
+	<rule name="arch" allowedFlags="*"/>
+	<rule name="hostinfo" allowedFlags="*"/>
+	<rule name="vm_stat" allowedFlags="*"/>
+	<rule name="whoami" allowedFlags="*"/>
+	<rule name="id" allowedFlags="*"/>
+	<rule name="groups" allowedFlags="*"/>
+	<rule name="pgrep" allowedFlags="*"/>
+	<rule name="which" allowedFlags="*">
+		<test cmd="which node" expect="allow"/>
+		<test cmd="which git node python" expect="allow"/>
+	</rule>
+	<!-- `command -v` is the portable spelling of which, and the one a script
+	     writes. Without it a lookup chain fell through to the permission engine,
+	     which denies with nobody there to ask. Bare `command` RUNS its argument,
+	     so only the lookup flags allow; shellwalk already unwraps the rest. -->
+	<rule name="command">
+		<test cmd="command -v jq" expect="allow"/>
+		<test cmd="command -v go-toolchain; command -v go; cat go.mod; cat justfile" expect="allow"/>
+		<test cmd="command -V rg" expect="allow"/>
+		<test cmd="command python3 script.py" expect="deny"/>
+		<test cmd="command ls -la" expect=""/>
+		<requiredFlags>
+			<flag name="-v" />
+			<flag name="-V" />
+		</requiredFlags>
+	</rule>
+	<rule name="whereis" allowedFlags="*"/>
+	<rule name="readlink" allowedFlags="*"/>
+	<rule name="basename" allowedFlags="*"/>
+	<rule name="dirname" allowedFlags="*"/>
+	<rule name="printenv" allowedFlags="*"/>
+	<rule name="shasum" allowedFlags="*"/>
+	<rule name="md5" allowedFlags="*"/>
+	<rule name="strings" allowedFlags="*"/>
+	<rule name="hexdump" allowedFlags="*"/>
+	<rule name="od" allowedFlags="*"/>
+	<rule name="mdfind" allowedFlags="*"/>
+	<rule name="mdls" allowedFlags="*"/>
+	<rule name="locate" allowedFlags="*"/>
+	<rule name="echo" allowedFlags="*"/>
+	<rule name="printf" allowedFlags="*"/>
+	<rule name="true" allowedFlags="*"/>
+	<rule name="false" allowedFlags="*"/>
+	<rule name="test" allowedFlags="*"/>
+	<rule name="[" allowedFlags="*"/>
+	<!-- date sets the clock with -s. -->
+	<rule name="date" allowedFlags="*">
+		<test cmd="date -u +%FT%T" expect="allow"/>
+		<test cmd="date -s 2020-01-01" expect=""/>
+		<deniedFlags>
+			<flag name="-s" />
+			<flag name="--set" />
+		</deniedFlags>
+	</rule>
+	<!-- An operand of hostname, or a file named by -F, sets the name. -->
+	<rule name="hostname" allowedFlags="*" maxPositionals="0">
+		<test cmd="hostname -f" expect="allow"/>
+		<test cmd="hostname newname" expect=""/>
+		<test cmd="hostname -F /etc/hostname" expect=""/>
+		<deniedFlags>
+			<flag name="-F" />
+			<flag name="--file" />
+		</deniedFlags>
+	</rule>
+	<rule name="pwd" allowedFlags="*"/>
+	<rule name="env" allowedFlags="*"/>
+	<!-- sort -o writes a file, and the compress program is a command of the caller's choosing. -->
+	<rule name="sort" allowedFlags="*">
+		<test cmd="sort -u f" expect="allow"/>
+		<test cmd="sort -o out f" expect=""/>
+		<test cmd="sort -uo out f" expect=""/>
+		<test cmd="sort --output=out f" expect=""/>
+		<deniedFlags>
+			<flag name="-o" />
+			<flag name="--output" />
+			<flag name="--compress-program" />
+		</deniedFlags>
+	</rule>
+	<!-- The second operand of uniq is a file it writes. -->
+	<rule name="uniq" allowedFlags="*" maxPositionals="1">
+		<test cmd="uniq -c f" expect="allow"/>
+		<test cmd="uniq a b" expect=""/>
+	</rule>
+	<rule name="tr" allowedFlags="*"/>
+	<rule name="cut" allowedFlags="*"/>
+	<rule name="diff" allowedFlags="*"/>
+	<rule name="comm" allowedFlags="*"/>
+	<rule name="join" allowedFlags="*"/>
+	<rule name="paste" allowedFlags="*"/>
+	<rule name="column" allowedFlags="*"/>
+	<rule name="expand" allowedFlags="*"/>
+	<rule name="unexpand" allowedFlags="*"/>
+	<rule name="fold" allowedFlags="*"/>
+	<rule name="fmt" allowedFlags="*"/>
+	<rule name="nl" allowedFlags="*"/>
+	<rule name="rev" allowedFlags="*"/>
+	<rule name="tac" allowedFlags="*"/>
+	<rule name="seq" allowedFlags="*"/>
+	<rule name="realpath" allowedFlags="*"/>
+	<rule name="cd" allowedFlags="*"/>
+	<rule name="pkg-config" allowedFlags="*">
+		<test cmd="pkg-config --cflags openssl" expect="allow"/>
+		<test cmd="pkg-config --libs openssl" expect="allow"/>
+		<test cmd="pkg-config --modversion openssl" expect="allow"/>
+		<test cmd="pkg-config --list-all" expect="allow"/>
+		<test cmd="pkg-config --exists libcurl" expect="allow"/>
+	</rule>
+	<rule name="pkgconf" allowedFlags="*">
+		<test cmd="pkgconf --cflags openssl" expect="allow"/>
+	</rule>
+	<rule name="pkg_config" allowedFlags="*">
+		<test cmd="pkg_config --libs openssl" expect="allow"/>
+	</rule>
+	<rule name="dig" allowedFlags="*"/>
+	<!-- base64 on macOS writes a file with -o. -->
+	<rule name="base64" allowedFlags="*">
+		<test cmd="base64 -d f" expect="allow"/>
+		<test cmd="base64 -i f -o out" expect=""/>
+		<deniedFlags>
+			<flag name="-o" />
+			<flag name="--output" />
+		</deniedFlags>
+	</rule>
+	<rule name="md5sum" allowedFlags="*"/>
+	<rule name="sha1sum" allowedFlags="*"/>
+	<rule name="sha256sum" allowedFlags="*"/>
+	<rule name="sha384sum" allowedFlags="*"/>
+	<rule name="sha512sum" allowedFlags="*"/>
+	<rule name="b2sum" allowedFlags="*"/>
+	<rule name="cksum" allowedFlags="*"/>
+	<rule name="sum" allowedFlags="*"/>
+	<!-- The second operand of xxd is a file it writes. -->
+	<rule name="xxd" allowedFlags="*" maxPositionals="1">
+		<test cmd="xxd f" expect="allow"/>
+		<test cmd="xxd a b" expect=""/>
+	</rule>
+	<rule name="jq" allowedFlags="*"/>
+	<rule name="nproc" allowedFlags="*"/>
+	<rule name="free" allowedFlags="*"/>
+	<rule name="lscpu" allowedFlags="*"/>
+	<rule name="lsblk" allowedFlags="*"/>
+	<!-- fd runs a command on every match with -x and -X. -->
+	<rule name="fd,fdfind" allowedFlags="*">
+		<test cmd="fd '\.go$'" expect="allow"/>
+		<test cmd="fd -e tmp -x rm" expect=""/>
+		<test cmd="fd -Hx rm" expect=""/>
+		<test cmd="fdfind --exec-batch rm" expect=""/>
+		<deniedFlags>
+			<flag name="-x" />
+			<flag name="--exec" />
+			<flag name="-X" />
+			<flag name="--exec-batch" />
+		</deniedFlags>
+	</rule>
+	<rule name="readelf" allowedFlags="*"/>
+	<rule name="objdump" allowedFlags="*"/>
+	<rule name="nm" allowedFlags="*"/>
+	<rule name="size" allowedFlags="*"/>
+	<rule name="ldd" allowedFlags="*"/>
+	<!-- ar lists and prints with its t and p keys. Every other key changes the archive. -->
+	<rule name="ar">
+		<test cmd="ar t libx.a" expect="allow"/>
+		<test cmd="ar rcs libx.a x.o" expect=""/>
+		<rule name="t,tv,vt,p,pv,vp" allowedFlags="*"/>
+	</rule>
+	<rule name="addr2line" allowedFlags="*"/>
+	<!-- The pre flag of rg runs a program on every file it searches. -->
+	<rule name="rg" allowedFlags="*">
+		<test cmd="rg -n TODO src" expect="allow"/>
+		<test cmd="rg --pre ./x.sh pattern" expect=""/>
+		<test cmd="rg --pre=./x.sh pattern" expect=""/>
+		<deniedFlags>
+			<flag name="--pre" />
+		</deniedFlags>
+	</rule>
+
+	<!-- More inspection and reading -->
+	<rule name="dir,vdir,eza,exa,lsd" allowedFlags="*">
+		<test cmd="eza -l --git" expect="allow"/>
+	</rule>
+	<rule name="pushd,popd,dirs" allowedFlags="*"/>
+	<!-- tree -o writes its listing to a file. -->
+	<rule name="tree" allowedFlags="*">
+		<test cmd="tree -L 2" expect="allow"/>
+		<test cmd="tree -o out.txt" expect=""/>
+		<deniedFlags>
+			<flag name="-o" />
+		</deniedFlags>
+	</rule>
+	<rule name="zcat,bzcat,xzcat,zstdcat" allowedFlags="*"/>
+	<!-- bat runs its pager as a command line of its own. -->
+	<rule name="bat,batcat" allowedFlags="*">
+		<test cmd="bat -n main.go" expect="allow"/>
+		<test cmd="bat --pager 'sh -c x' f" expect=""/>
+		<deniedFlags>
+			<flag name="--pager" />
+		</deniedFlags>
+	</rule>
+	<rule name="egrep,fgrep,zgrep,zegrep" allowedFlags="*"/>
+	<!-- The pager flag of ag runs a command. -->
+	<rule name="ag" allowedFlags="*">
+		<deniedFlags>
+			<flag name="--pager" />
+		</deniedFlags>
+	</rule>
+	<rule name="cmp,diff3,expr" allowedFlags="*">
+		<test cmd="cmp a b" expect="allow"/>
+	</rule>
+	<rule name="getconf,locale,tty,logname,who,w,lsof,netstat" allowedFlags="*">
+		<test cmd="lsof -i :8080" expect="allow"/>
+	</rule>
+	<!-- ss closes sockets with -K. -->
+	<rule name="ss" allowedFlags="*">
+		<test cmd="ss -tlnp" expect="allow"/>
+		<test cmd="ss -K dst 1.2.3.4" expect=""/>
+		<deniedFlags>
+			<flag name="-K" />
+			<flag name="--kill" />
+		</deniedFlags>
+	</rule>
+
+	<!-- Archives, listed and never unpacked -->
+	<rule name="tar" allowedFlags="*">
+		<test cmd="tar -tzf release.tar.gz" expect="allow"/>
+		<test cmd="tar --list -f a.tar" expect="allow"/>
+		<test cmd="tar -xzf release.tar.gz" expect=""/>
+		<test cmd="tar -tf a.tar -I ./x.sh" expect=""/>
+		<test cmd="tar -czf a.tar.gz dir" expect=""/>
+		<requiredFlags>
+			<flag name="-t" />
+			<flag name="--list" />
+		</requiredFlags>
+		<deniedFlags>
+			<flag name="-x" />
+			<flag name="--extract" />
+			<flag name="--get" />
+			<flag name="-c" />
+			<flag name="--create" />
+			<flag name="-r" />
+			<flag name="--append" />
+			<flag name="-u" />
+			<flag name="--update" />
+			<flag name="-A" />
+			<flag name="--catenate" />
+			<flag name="--concatenate" />
+			<flag name="--delete" />
+			<flag name="-I" />
+			<flag name="--use-compress-program" />
+			<flag name="--to-command" />
+			<flag name="--checkpoint-action" />
+			<flag name="-F" />
+			<flag name="--info-script" />
+			<flag name="--new-volume-script" />
+			<flag name="--rsh-command" />
+			<flag name="--rmt-command" />
+		</deniedFlags>
+	</rule>
+	<rule name="unzip">
+		<test cmd="unzip -l a.zip" expect="allow"/>
+		<test cmd="unzip a.zip" expect=""/>
+		<requiredFlags>
+			<flag name="-l" />
+			<flag name="-v" />
+			<flag name="-Z" />
+			<flag name="-t" />
+			<flag name="-p" />
+		</requiredFlags>
+	</rule>
+	<rule name="zipinfo" allowedFlags="*"/>
+
+	<!-- Toolchain queries -->
+	<rule name="npm">
+		<test cmd="npm ls --depth=0" expect="allow"/>
+		<test cmd="npm config get registry" expect="allow"/>
+		<test cmd="npm config set registry x" expect=""/>
+		<rule name="ls,list,view,info" allowedFlags="*"/>
+		<rule name="config">
+			<rule name="get" allowedFlags="*"/>
+		</rule>
+	</rule>
+	<rule name="pnpm">
+		<test cmd="pnpm ls" expect="allow"/>
+		<rule name="ls,list" allowedFlags="*"/>
+	</rule>
+	<!-- A version flag and nothing else prints a version. -->
+	<rule name="rustc,cargo,yarn,deno,bun,gcc,g++,clang,clang++,cc,make,cmake,ninja,java,javac,ruby,perl,php,kubectl,tsc" maxPositionals="0">
+		<test cmd="rustc -V" expect="allow"/>
+		<test cmd="make --version" expect="allow"/>
+		<test cmd="make -j8" expect=""/>
+		<allowedFlags>
+			<flag name="--version" />
+			<flag name="-V" />
+			<flag name="-v" />
+			<flag name="-version" />
+		</allowedFlags>
+		<requiredFlags>
+			<flag name="--version" />
+			<flag name="-V" />
+			<flag name="-v" />
+			<flag name="-version" />
+		</requiredFlags>
+	</rule>
+
+	<!-- yq -->
+	<rule name="yq" allowedFlags="*">
+		<deniedFlags>
+			<flag name="-i" />
+			<flag name="--in-place" />
+		</deniedFlags>
+	</rule>
+
+	<!-- mount -->
+	<rule name="mount" bareOnly="true">
+		<test cmd="mount" expect="allow"/>
+		<test cmd="mount /dev/sda1 /mnt" expect=""/>
+		<test cmd="mount -t ext4 /dev/sda1 /mnt" expect=""/>
+	</rule>
+
+	<!-- find -->
+	<rule name="find" allowedFlags="*">
+		<test cmd="find . -name '*.go' -type f" expect="allow"/>
+		<test cmd='find /home/mhaynie -type f -name "*decode*" -o -name "*parse*" 2>/dev/null | grep -i tool' expect="allow"/>
+		<test cmd='find /home/mhaynie/repos/UnrealEngine -name "*.h" -type f -exec grep -l "class FSkeletalMeshSceneProxy" {} \;' expect="allow"/>
+		<test cmd="find . -name '*.tmp' -exec rm {} \;" expect=""/>
+		<test cmd="find . -name '*.tmp' -delete" expect=""/>
+		<test cmd="find . -name '*.go' -fprint list.txt" expect=""/>
+		<deniedFlags>
+			<flag name="-delete" />
+			<!-- These write their output to a file. -->
+			<flag name="-fprint" />
+			<flag name="-fprint0" />
+			<flag name="-fprintf" />
+			<flag name="-fls" />
+		</deniedFlags>
+		<execFlags>
+			<flag name="-exec" />
+			<flag name="-execdir" />
+			<flag name="-ok" />
+			<flag name="-okdir" />
+		</execFlags>
+	</rule>
+
+	<!-- grep -->
+	<rule name="grep" allowedFlags="*">
+		<test cmd="grep -ri 'TODO' src/" expect="allow"/>
+	</rule>
+
+	<!-- awk -->
+	<rule name="awk,gawk,nawk,mawk" allowedFlags="*">
+		<flagsWithValue>
+			<flag name="-F" />
+			<flag name="--field-separator" />
+			<flag name="-v" />
+			<flag name="--assign" />
+			<flag name="-e" />
+			<flag name="--source" />
+		</flagsWithValue>
+		<deniedFlags>
+			<flag name="-f" />
+			<flag name="--file" />
+			<flag name="-E" />
+			<flag name="-i" />
+			<flag name="--include" />
+			<flag name="-l" />
+			<flag name="--load" />
+			<flag name="-D" />
+			<flag name="--debug" />
+			<flag name="-o" />
+			<flag name="--pretty-print" />
+			<flag name="-p" />
+			<flag name="--profile" />
+		</deniedFlags>
+		<denyArgSubstrings>
+			<value>system(</value>
+			<value>system (</value>
+			<value>getline</value>
+			<value>@include</value>
+			<value>@load</value>
+			<value>>></value>
+			<value>>"</value>
+			<value>> "</value>
+			<value>|"</value>
+			<value>| "</value>
+		</denyArgSubstrings>
+	</rule>
+
+	<!-- ldconfig -->
+	<rule name="ldconfig">
+		<test cmd="ldconfig -p" expect="allow"/>
+		<test cmd="ldconfig --print-cache" expect="allow"/>
+		<test cmd="ldconfig" expect=""/>
+		<requiredFlags>
+			<flag name="-p" />
+			<flag name="--print-cache" />
+			<flag name="-v" />
+		</requiredFlags>
+	</rule>
+
+	<!-- go -->
+	<rule name="go">
+		<test cmd="go version" expect="allow"/>
+		<test cmd="go env GOPATH" expect="allow"/>
+		<test cmd="go doc fmt" expect="allow"/>
+		<test cmd="go doc fmt.Println" expect="allow"/>
+		<test cmd="go doc -all fmt" expect="allow"/>
+		<test cmd="go build ./..." expect="deny"/>
+		<test cmd="go build -o bin/x ." expect="deny"/>
+		<test cmd="go test ./..." expect="deny"/>
+		<test cmd="go test -run TestX ./pkg" expect="deny"/>
+		<test cmd="cd pkg &amp;&amp; go test ./..." expect="deny"/>
+		<test cmd="go test ./... | grep FAIL" expect="deny"/>
+		<test cmd="grep -n 'go build' rules.xml" expect="allow"/>
+		<test cmd="grep -rn &quot;go test&quot; docs/" expect="allow"/>
+		<test cmd="git commit -m 'go build notes'" expect=""/>
+		<test cmd="go env -w GOFLAGS=-mod=mod" expect=""/>
+		<test cmd="go list -m all" expect="allow"/>
+		<rule name="version" allowedFlags="*"/>
+		<!-- go env -w and -u write the go env file of the user. -->
+		<rule name="env" allowedFlags="*">
+			<deniedFlags>
+				<flag name="-w" />
+				<flag name="-u" />
+			</deniedFlags>
+		</rule>
+		<rule name="doc" allowedFlags="*"/>
+		<rule name="list" allowedFlags="*">
+			<requiredFlags>
+				<flag name="-m" />
+			</requiredFlags>
+		</rule>
+		<rule name="build" denyWithMessage="Direct 'go build' is not allowed. Use 'go-toolchain' instead: it builds, tests, vets, and checks coverage in one command"/>
+		<rule name="test" denyWithMessage="Direct 'go test' is not allowed. Use 'go-toolchain' instead: it builds, tests, vets, and checks coverage in one command"/>
+	</rule>
+
+	<!-- git -->
+	<rule name="git">
+		<test cmd="git status" expect="allow"/>
+		<test cmd="git diff" expect="allow"/>
+		<test cmd="git log --oneline -10" expect="allow"/>
+		<test cmd="git status 2>&amp;1" expect="allow"/>
+		<test cmd="git -C spec log --oneline -3" expect="allow"/>
+		<test cmd="git --no-pager diff --stat" expect="allow"/>
+		<test cmd="git -c core.pager=./x.sh log" expect=""/>
+		<test cmd="git --no-pager commit -m x" expect=""/>
+		<test cmd="git diff --output=patch.txt" expect=""/>
+		<test cmd="git log --output=log.txt" expect=""/>
+		<!-- The global flags that only choose where git looks. -c is not among them: it sets core.pager and the
+		     other settings that run a program. -->
+		<allowedFlags>
+			<flag name="-C" />
+			<flag name="--no-pager" />
+			<flag name="-P" />
+			<flag name="--no-optional-locks" />
+			<flag name="--literal-pathspecs" />
+			<flag name="--no-replace-objects" />
+			<flag name="--git-dir" />
+			<flag name="--work-tree" />
+			<flag name="--version" />
+		</allowedFlags>
+		<flagsWithValue>
+			<flag name="-C" />
+		</flagsWithValue>
+		<rule name="status" allowedFlags="*"/>
+		<!-- The output flag writes the diff or the log to a file. -->
+		<rule name="diff,log,show,diff-tree,diff-files,diff-index,range-diff" allowedFlags="*">
+			<deniedFlags>
+				<flag name="--output" />
+			</deniedFlags>
+		</rule>
+		<rule name="show-ref,show-branch,check-ignore,check-attr,check-ref-format,var,version,cherry,verify-commit,verify-tag" allowedFlags="*">
+			<test cmd="git check-ignore -v build/x" expect="allow"/>
+		</rule>
+		<!-- The open-files-in-pager flag runs a pager on the matches. -->
+		<rule name="grep" allowedFlags="*">
+			<test cmd="git grep -n TODO" expect="allow"/>
+			<test cmd="git grep -Ovim TODO" expect=""/>
+			<deniedFlags>
+				<flag name="-O" />
+				<flag name="--open-files-in-pager" />
+			</deniedFlags>
+		</rule>
+		<rule name="fetch" allowedFlags="*"/>
+		<rule name="ls-files" allowedFlags="*"/>
+		<rule name="ls-tree" allowedFlags="*"/>
+		<rule name="ls-remote" allowedFlags="*"/>
+		<rule name="rev-parse" allowedFlags="*"/>
+		<rule name="rev-list" allowedFlags="*"/>
+		<rule name="describe" allowedFlags="*"/>
+		<rule name="blame" allowedFlags="*"/>
+		<rule name="shortlog" allowedFlags="*"/>
+		<rule name="whatchanged" allowedFlags="*"/>
+		<!-- reflog alone shows. Its expire and delete subcommands rewrite it. -->
+		<rule name="reflog" allowedFlags="*" maxPositionals="0">
+			<test cmd="git reflog -5" expect="allow"/>
+			<test cmd="git reflog show main" expect="allow"/>
+			<test cmd="git reflog delete HEAD@{1}" expect=""/>
+			<test cmd="git reflog expire --all" expect=""/>
+			<rule name="show,exists" allowedFlags="*"/>
+		</rule>
+		<rule name="count-objects" allowedFlags="*"/>
+		<rule name="fsck" allowedFlags="*">
+			<test cmd="git fsck --lost-found" expect=""/>
+			<deniedFlags>
+				<flag name="--lost-found" />
+			</deniedFlags>
+		</rule>
+		<rule name="verify-pack" allowedFlags="*"/>
+		<rule name="cat-file" allowedFlags="*"/>
+		<rule name="for-each-ref" allowedFlags="*"/>
+		<rule name="name-rev" allowedFlags="*"/>
+		<rule name="merge-base" allowedFlags="*"/>
+		<!-- branch and tag list with flags alone. An operand names a branch or a tag to create. -->
+		<rule name="branch" maxPositionals="0">
+			<test cmd="git branch -a" expect="allow"/>
+			<test cmd="git branch" expect="allow"/>
+			<test cmd="git branch feature" expect=""/>
+			<test cmd="git branch -d feature" expect="deny"/>
+			<allowedFlags>
+				<flag name="-a" />
+				<flag name="-r" />
+				<flag name="-v" />
+				<flag name="-vv" />
+				<flag name="--list" />
+				<flag name="--all" />
+				<flag name="--remotes" />
+				<flag name="--verbose" />
+				<flag name="--show-current" />
+				<flag name="--merged" />
+				<flag name="--no-merged" />
+				<flag name="--sort" />
+				<flag name="--format" />
+				<flag name="--color" />
+				<flag name="--no-color" />
+			</allowedFlags>
+		</rule>
+		<rule name="tag" maxPositionals="0">
+			<test cmd="git tag" expect="allow"/>
+			<test cmd="git tag -l" expect="allow"/>
+			<test cmd="git tag v1.0" expect=""/>
+			<allowedFlags>
+				<flag name="-l" />
+				<flag name="-n" />
+				<flag name="--list" />
+				<flag name="--sort" />
+				<flag name="--format" />
+			</allowedFlags>
+		</rule>
+		<!-- remote lists with -v alone. Its add, remove and set-url subcommands change the repository. -->
+		<rule name="remote">
+			<test cmd="git remote -v" expect="allow"/>
+			<test cmd="git remote show origin" expect="allow"/>
+			<test cmd="git remote get-url origin" expect="allow"/>
+			<test cmd="git remote -v add x https://example.com/x.git" expect=""/>
+			<test cmd="git remote add x https://example.com/x.git" expect=""/>
+			<allowedFlags>
+				<flag name="-v" />
+				<flag name="--verbose" />
+			</allowedFlags>
+			<rule name="show" allowedFlags="*"/>
+			<rule name="get-url" allowedFlags="*"/>
+		</rule>
+		<!-- submodule alone is status. -->
+		<rule name="submodule" maxPositionals="0">
+			<test cmd="git submodule" expect="allow"/>
+			<test cmd="git submodule status" expect="allow"/>
+			<test cmd="git submodule status --recursive" expect="allow"/>
+			<test cmd="git submodule summary" expect="allow"/>
+			<test cmd="git submodule update --init" expect=""/>
+			<allowedFlags>
+				<flag name="-q" />
+				<flag name="--quiet" />
+			</allowedFlags>
+			<rule name="status,summary" allowedFlags="*"/>
+		</rule>
+		<!-- stash alone pushes, so only its read subcommands are here. -->
+		<rule name="stash">
+			<test cmd="git stash list" expect="allow"/>
+			<test cmd="git stash show -p" expect="allow"/>
+			<test cmd="git stash" expect=""/>
+			<test cmd="git stash pop" expect=""/>
+			<rule name="list,show" allowedFlags="*"/>
+		</rule>
+		<rule name="worktree">
+			<test cmd="git worktree list" expect="allow"/>
+			<test cmd="git worktree add ../x" expect=""/>
+			<rule name="list" allowedFlags="*"/>
+		</rule>
+		<rule name="notes" maxPositionals="0">
+			<test cmd="git notes" expect="allow"/>
+			<test cmd="git notes show HEAD" expect="allow"/>
+			<test cmd="git notes add -m x" expect=""/>
+			<allowedFlags/>
+			<rule name="list,show" allowedFlags="*"/>
+		</rule>
+		<rule name="config">
+			<test cmd="git config --get user.email" expect="allow"/>
+			<test cmd="git config --list" expect="allow"/>
+			<test cmd="git config --local --list 2>&amp;1" expect="allow"/>
+			<test cmd="git config --get-urlmatch http https://example.com" expect="allow"/>
+			<test cmd="git config user.email foo@bar.com" expect=""/>
+			<test cmd="git config --get user.name --add user.name x" expect=""/>
+			<test cmd="git config -l --show-origin" expect="allow"/>
+			<allowedFlags>
+				<flag name="--global" />
+				<flag name="--system" />
+				<flag name="--local" />
+				<flag name="--worktree" />
+				<flag name="--show-origin" />
+				<flag name="--show-scope" />
+				<flag name="--null" />
+				<flag name="-z" />
+				<flag name="--name-only" />
+				<flag name="--includes" />
+				<flag name="--no-includes" />
+				<flag name="--type" />
+				<flag name="--bool" />
+				<flag name="--int" />
+				<flag name="--path" />
+				<flag name="--default" />
+			</allowedFlags>
+			<requiredFlags>
+				<flag name="--get" />
+				<flag name="--list" />
+				<flag name="--get-all" />
+				<flag name="--get-regexp" />
+				<flag name="--get-urlmatch" />
+				<flag name="--get-color" />
+				<flag name="--get-colorbool" />
+				<flag name="-l" />
+			</requiredFlags>
+		</rule>
+		<rule name="replace">
+			<test cmd="git replace -l 2>&amp;1" expect="allow"/>
+			<test cmd="git replace --list" expect="allow"/>
+			<test cmd="git replace abc123 def456" expect=""/>
+			<test cmd="git replace -l -d abc123" expect=""/>
+			<allowedFlags>
+				<flag name="--format" />
+			</allowedFlags>
+			<requiredFlags>
+				<flag name="-l" />
+				<flag name="--list" />
+			</requiredFlags>
+		</rule>
+		<rule name="commit-graph">
+			<test cmd="git commit-graph verify" expect="allow"/>
+			<test cmd="git commit-graph write" expect=""/>
+			<rule name="verify" allowedFlags="*"/>
+		</rule>
+		<rule name="push">
+			<test cmd="git push --dry-run origin main" expect="allow"/>
+			<test cmd="git push -n origin main" expect="allow"/>
+			<test cmd="git push origin main" expect=""/>
+			<requiredFlags>
+				<flag name="--dry-run" />
+				<flag name="-n" />
+			</requiredFlags>
+		</rule>
+	</rule>
+
+	<!-- gh (GitHub CLI) -->
+	<rule name="gh">
+		<rule name="repo">
+			<test cmd="gh repo view wow-look-at-my/go-toolchain" expect="allow"/>
+			<test cmd="gh repo view wow-look-at-my/go-toolchain --json name,description" expect="allow"/>
+			<test cmd="gh repo list" expect="allow"/>
+			<rule name="view" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+		</rule>
+		<rule name="issue">
+			<rule name="list" allowedFlags="*"/>
+			<rule name="view" allowedFlags="*"/>
+			<rule name="status" allowedFlags="*"/>
+		</rule>
+		<rule name="pr">
+			<test cmd="gh pr view 123" expect="allow"/>
+			<test cmd="gh pr view --json number,state" expect="allow"/>
+			<test cmd="gh pr diff 123" expect="allow"/>
+			<test cmd="gh pr diff https://github.com/owner/repo/pull/7 --name-only" expect="allow"/>
+			<test cmd="gh pr list" expect="allow"/>
+			<test cmd="gh pr list -R owner/repo --state open --json number,title" expect="allow"/>
+			<test cmd="gh pr checks" expect="deny"/>
+			<test cmd="gh pr create" expect="deny"/>
+			<test cmd="gh pr merge 123" expect="deny"/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 --add-label auto-pr-merge" expect="allow"/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 --add-label auto-pr-merge --title new" expect="deny"/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 --add-label auto-pr-merge --remove-label auto-pr-update" expect="deny"/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 --add-label other" expect=""/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 --add-label auto-pr-merge --add-label other" expect=""/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 --add-label auto-pr-merge,other" expect=""/>
+			<test cmd="gh pr edit 7 --add-label auto-pr-merge" expect="deny"/>
+			<test cmd="gh pr edit 3 -R owner/thing-spec --add-label auto-pr-merge" expect="deny"/>
+			<test cmd="gh pr edit 3 --repo owner/thing-spec --add-label auto-pr-merge" expect="deny"/>
+			<test cmd="gh pr edit https://github.com/owner/thing-spec/pull/3 --add-label auto-pr-merge" expect="deny"/>
+			<test cmd="gh pr edit https://github.com/owner/THING-SPEC/pull/3 --add-label auto-pr-merge" expect="deny"/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 --add-label=other --add-label auto-pr-merge" expect=""/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 --add-label=auto-pr-merge" expect=""/>
+			<test cmd="gh pr edit some-branch --add-label auto-pr-merge" expect=""/>
+			<test cmd="gh pr edit --add-label auto-pr-merge" expect=""/>
+			<test cmd="gh pr edit https://github.com/owner/repo/pull/7 https://github.com/owner/thing-spec/pull/3 --add-label auto-pr-merge" expect="deny"/>
+		<!-- Closing a PR ends a review the owner is having, and the branch behind
+		     it is then a thing nobody is looking at. -->
+		<test cmd="gh pr close 45" expect="deny"/>
+		<test cmd="gh pr close 45 --comment superseded" expect="deny"/>
+		<test cmd="gh pr reopen 45" expect="deny"/>
+			<rule name="view" allowedFlags="*"/>
+			<rule name="diff" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="edit">
+				<refuse message="the auto-pr-merge label is the only PR edit this session makes">
+					<flag name="--title"/>
+					<flag name="-t"/>
+					<flag name="--body"/>
+					<flag name="-b"/>
+					<flag name="--body-file"/>
+					<flag name="-F"/>
+					<flag name="--base"/>
+					<flag name="-B"/>
+					<flag name="--remove-label"/>
+					<flag name="--add-reviewer"/>
+					<flag name="--remove-reviewer"/>
+					<flag name="--add-assignee"/>
+					<flag name="--remove-assignee"/>
+					<flag name="--add-project"/>
+					<flag name="--remove-project"/>
+					<flag name="--milestone"/>
+					<flag name="-m"/>
+					<flag name="--remove-milestone"/>
+				</refuse>
+				<refuse message="pull requests in -spec repos are never merged">
+					<argSubstring>-spec/pull/</argSubstring>
+				</refuse>
+				<refuse message="name the pull request by its full URL, so its repository is in the command">
+					<flag name="-R"/>
+					<flag name="--repo"/>
+				</refuse>
+				<refuse message="name the pull request by its full URL, so its repository is in the command">
+					<argPrefix>0</argPrefix>
+					<argPrefix>1</argPrefix>
+					<argPrefix>2</argPrefix>
+					<argPrefix>3</argPrefix>
+					<argPrefix>4</argPrefix>
+					<argPrefix>5</argPrefix>
+					<argPrefix>6</argPrefix>
+					<argPrefix>7</argPrefix>
+					<argPrefix>8</argPrefix>
+					<argPrefix>9</argPrefix>
+				</refuse>
+				<requireFlagValue>
+					<flag name="--add-label"/>
+					<allowed>auto-pr-merge</allowed>
+				</requireFlagValue>
+				<allowedFlags>
+					<flag name="--add-label"/>
+				</allowedFlags>
+				<flagsWithValue>
+					<flag name="--add-label"/>
+				</flagsWithValue>
+				<allowedArgPrefixes>
+					<value>https://github.com/</value>
+				</allowedArgPrefixes>
+			</rule>
+			<rule name="checks" denyWithMessage="Read CI through gh wait-ci: gh wait-ci checks, or gh wait-ci checks refs/pull/NUMBER/head for one pull request">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci checks"
+				         keep="-R=,--repo=" json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh pr checks" becomes="gh wait-ci checks"/>
+					<example cmd="gh pr checks -R o/r" becomes="gh wait-ci checks -R o/r"/>
+					<example cmd='gh pr checks "$PR"' becomes=""/>
+					<example cmd="gh pr checks --required" becomes=""/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci checks refs/pull/{1}/head" operand="([0-9]+)"
+				         keep="-R=,--repo=" json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh pr checks 42" becomes="gh wait-ci checks refs/pull/42/head"/>
+					<example cmd="gh pr checks -R o/r 42" becomes="gh wait-ci checks refs/pull/42/head -R o/r"/>
+					<example cmd="gh pr checks 42 --json name,state --jq '.[].name'" becomes="gh wait-ci checks refs/pull/42/head"/>
+					<example cmd="gh pr checks 42 --json name | jq length" becomes=""/>
+					<example cmd="gh pr checks 42 | tail -5" becomes="gh wait-ci checks refs/pull/42/head | tail -5"/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci checks refs/pull/{2}/head -R {1}"
+				         operand="https://github\.com/([\w.-]+/[\w.-]+)/pull/([0-9]+)/?"
+				         json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh pr checks https://github.com/o/r/pull/7" becomes="gh wait-ci checks refs/pull/7/head -R o/r"/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci" needs="--watch" keep="-R=,--repo=,-i=,--interval=">
+					<example cmd="gh pr checks --watch" becomes="gh wait-ci"/>
+					<example cmd="gh pr checks 42 --watch" becomes=""/>
+				</rewrite>
+			</rule>
+			<rule name="checkout,close,comment,create,lock,merge,ready,reopen,review,status,unlock,update-branch"
+			      denyWithMessage="gh pr view, gh pr list, gh pr diff and gh pr edit --add-label auto-pr-merge are the only gh pr commands this session runs"/>
+		</rule>
+		<rule name="release">
+			<test cmd="gh release list" expect="allow"/>
+			<test cmd="gh release list -R owner/repo" expect="allow"/>
+			<test cmd="gh release view v1.0.0" expect="allow"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="view" allowedFlags="*"/>
+		</rule>
+		<rule name="workflow">
+			<rule name="list" allowedFlags="*"/>
+			<rule name="view" allowedFlags="*"/>
+		</rule>
+		<rule name="run">
+			<!-- A command clean-bash rewrote never reaches these. The verdict is
+			     for a form no rewrite covers. -->
+			<test cmd="gh run list" expect="deny"/>
+			<test cmd="gh run view 123" expect="deny"/>
+			<test cmd="gh run watch 123" expect="deny"/>
+			<rule name="list" denyWithMessage="Read CI through gh wait-ci: gh wait-ci runs">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci runs"
+				         keep="-R=,--repo=,-b=,--branch=,-c=,--commit=,-e=,--event=,-L=,--limit=,--status=,-w=,--workflow="
+				         json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh run list" becomes="gh wait-ci runs"/>
+					<example cmd="gh run list --branch main --workflow=ci.yml" becomes="gh wait-ci runs --branch main --workflow=ci.yml"/>
+					<example cmd="gh run list --json status --jq '.[0]'" becomes="gh wait-ci runs"/>
+					<example cmd="ID=$(gh run list --json databaseId --jq '.[0].databaseId')" becomes=""/>
+					<example cmd="gh run list --created 2026-01-01" becomes=""/>
+				</rewrite>
+			</rule>
+			<rule name="view" denyWithMessage="Read CI through gh wait-ci: gh wait-ci view RUN, or gh wait-ci log RUN --failed">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci log {1} --failed" operand="([0-9]+)"
+				         needs="--log-failed" keep="-R=,--repo=,-j=,--job=,--attempt=" drop="--exit-status,-v,--verbose">
+					<example cmd="gh run view 123 --log-failed" becomes="gh wait-ci log 123 --failed"/>
+					<example cmd="gh run view --log-failed 123 -R o/r" becomes="gh wait-ci log 123 --failed -R o/r"/>
+					<example cmd='gh run view "$ID" --log-failed' becomes=""/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci log {1}" operand="([0-9]+)"
+				         needs="--log" keep="-R=,--repo=,-j=,--job=,--attempt=" drop="--exit-status,-v,--verbose">
+					<example cmd="gh run view 123 --log" becomes="gh wait-ci log 123"/>
+					<example cmd="gh run view 123 --log | tail -50" becomes="gh wait-ci log 123 | tail -50"/>
+				</rewrite>
+				<rewrite rule="gh_wait_ci" to="gh wait-ci view {1}" operand="([0-9]+)"
+				         keep="-R=,--repo=,--attempt=" drop="--exit-status,-v,--verbose"
+				         json="--json=,--jq=,-q=,--template=,-t=">
+					<example cmd="gh run view 123" becomes="gh wait-ci view 123"/>
+					<example cmd="gh run view 123 --json jobs" becomes="gh wait-ci view 123"/>
+					<example cmd="gh run view 123 --web" becomes=""/>
+				</rewrite>
+			</rule>
+			<rule name="watch" denyWithMessage="Wait for CI with gh wait-ci RUN">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci {1}" operand="([0-9]+)"
+				         keep="-R=,--repo=,-i=,--interval=" drop="--exit-status,--compact">
+					<example cmd="gh run watch 123" becomes="gh wait-ci 123"/>
+					<example cmd="gh run watch 123 --exit-status" becomes="gh wait-ci 123"/>
+				</rewrite>
+			</rule>
+			<rule name="rerun">
+				<rewrite rule="gh_wait_ci" to="gh wait-ci rerun {1}" operand="([0-9]+)" keep="-R=,--repo=,--failed">
+					<example cmd="gh run rerun 123 --failed" becomes="gh wait-ci rerun 123 --failed"/>
+				</rewrite>
+			</rule>
+		</rule>
+		<rule name="search">
+			<rule name="repos" allowedFlags="*"/>
+			<rule name="issues" allowedFlags="*"/>
+			<rule name="prs" allowedFlags="*"/>
+			<rule name="commits" allowedFlags="*"/>
+			<rule name="code" allowedFlags="*"/>
+		</rule>
+		<rule name="browse" allowedFlags="*">
+			<test cmd="gh browse" expect="allow"/>
+		</rule>
+		<rule name="label">
+			<rule name="list" allowedFlags="*"/>
+		</rule>
+		<rule name="cache">
+			<rule name="list" allowedFlags="*"/>
+		</rule>
+		<rule name="gist">
+			<rule name="list" allowedFlags="*"/>
+			<rule name="view" allowedFlags="*"/>
+		</rule>
+		<rule name="api">
+			<rewrite rule="gh_wait_ci" to="gh wait-ci checks {2} -R {1}" jsonOnly="true"
+			         operand="/?repos/([\w.-]+/[\w.-]+)/commits/([\w./-]+)/(?:check-runs|check-suites|status|statuses)(?:\?per_page=[0-9]+)?"
+			         drop="--paginate,--slurp,-H=,--header=,--jq=,-q=,--template=,-t=">
+				<example cmd="gh api repos/o/r/commits/abc123/check-runs" becomes="gh wait-ci checks abc123 -R o/r"/>
+				<example cmd="gh api /repos/o/r/commits/feature/x/status --jq '.state'" becomes="gh wait-ci checks feature/x -R o/r"/>
+				<example cmd="gh api 'repos/o/r/commits/abc123/check-runs?per_page=100' --paginate" becomes="gh wait-ci checks abc123 -R o/r"/>
+				<example cmd="gh api repos/o/r/commits/abc123/check-runs | jq .total_count" becomes=""/>
+				<example cmd="gh api -X POST repos/o/r/statuses/abc123" becomes=""/>
+				<example cmd="gh api repos/o/r/commits/abc123" becomes=""/>
+			</rewrite>
+			<rewrite rule="gh_wait_ci" to="gh wait-ci jobs {2} -R {1}" jsonOnly="true"
+			         operand="/?repos/([\w.-]+/[\w.-]+)/actions/runs/([0-9]+)/jobs(?:\?per_page=[0-9]+)?"
+			         drop="--paginate,--slurp,-H=,--header=,--jq=,-q=,--template=,-t=">
+				<example cmd="gh api repos/o/r/actions/runs/9/jobs" becomes="gh wait-ci jobs 9 -R o/r"/>
+			</rewrite>
+			<rewrite rule="gh_wait_ci" to="gh wait-ci view {2} -R {1}" jsonOnly="true"
+			         operand="/?repos/([\w.-]+/[\w.-]+)/actions/runs/([0-9]+)"
+			         drop="-H=,--header=,--jq=,-q=,--template=,-t=">
+				<example cmd="gh api repos/o/r/actions/runs/9 --jq .conclusion" becomes="gh wait-ci view 9 -R o/r"/>
+				<example cmd="gh api -X DELETE repos/o/r/actions/runs/9" becomes=""/>
+			</rewrite>
+			<rewrite rule="gh_wait_ci" to="gh wait-ci runs -R {1}" jsonOnly="true"
+			         operand="/?repos/([\w.-]+/[\w.-]+)/actions/runs"
+			         drop="-H=,--header=,--jq=,-q=,--template=,-t=">
+				<example cmd="gh api repos/o/r/actions/runs" becomes="gh wait-ci runs -R o/r"/>
+			</rewrite>
+			<test cmd="gh api /repos/owner/repo" expect="allow"/>
+			<test cmd="gh api -X POST /repos/owner/repo" expect=""/>
+			<test cmd="gh api --method=POST /repos/owner/repo" expect=""/>
+			<test cmd="gh api -XPOST /repos/owner/repo" expect=""/>
+			<test cmd="gh api -X GET /repos/owner/repo -X POST" expect=""/>
+			<test cmd="gh api /repos/owner/repo -X" expect=""/>
+			<!-- The API spelling of a PR close. Only GET is allowed here, which
+			     leaves a PATCH to be asked about; this says no outright. -->
+			<test cmd="gh api -X PATCH /repos/o/r/pulls/45 -f state=closed" expect="deny"/>
+			<test cmd="gh api /repos/o/r/pulls/45" expect="allow"/>
+			<refuse message="closing a pull request is the user's call; gh pr view, gh pr diff and adding the auto-pr-merge label are the only pull request commands this session runs">
+				<argSubstring>state=closed</argSubstring>
+				<argSubstring>"state":"closed"</argSubstring>
+				<argSubstring>"state": "closed"</argSubstring>
+			</refuse>
+			<requireFlagValue default="GET">
+				<flag name="-X" />
+				<flag name="--method" />
+				<allowed>GET</allowed>
+			</requireFlagValue>
+		</rule>
+	</rule>
+
+	<!-- claude CLI -->
+	<rule name="claude" helpAlwaysAllowed="true">
+		<test cmd="claude --version" expect="allow"/>
+		<test cmd="claude --help" expect="allow"/>
+		<test cmd="claude mcp list" expect="allow"/>
+		<test cmd="claude mcp --help" expect="allow"/>
+		<test cmd="claude mcp get server-name" expect="allow"/>
+		<test cmd="claude mcp add my-server -- npx server" expect=""/>
+		<test cmd="claude mcp remove my-server" expect=""/>
+		<test cmd="claude plugin list" expect="allow"/>
+		<test cmd="claude plugin marketplace list" expect="allow"/>
+		<test cmd="claude plugin install some-plugin" expect=""/>
+		<test cmd="claude config list" expect="allow"/>
+		<test cmd="claude config get key" expect="allow"/>
+		<test cmd="claude config set key value" expect=""/>
+		<test cmd="claude plugin --help" expect="allow"/>
+		<test cmd="claude hook --help" expect="allow"/>
+		<test cmd="claude plugin marketplace add --help" expect="allow"/>
+		<test cmd="claude whatever -h" expect="allow"/>
+		<test cmd="claude hook list" expect=""/>
+		<allowedFlags>
+			<flag name="--version" />
+			<flag name="-v" />
+			<flag name="--help" />
+			<flag name="-h" />
+		</allowedFlags>
+		<rule name="mcp">
+			<allowedFlags>
+				<flag name="--help" />
+				<flag name="-h" />
+			</allowedFlags>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="get" allowedFlags="*"/>
+		</rule>
+		<rule name="plugin">
+			<allowedFlags>
+				<flag name="--help" />
+				<flag name="-h" />
+			</allowedFlags>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="marketplace">
+				<rule name="list" allowedFlags="*"/>
+			</rule>
+		</rule>
+		<rule name="config">
+			<allowedFlags>
+				<flag name="--help" />
+				<flag name="-h" />
+			</allowedFlags>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="get" allowedFlags="*"/>
+		</rule>
+	</rule>
+
+	<!-- just -->
+	<rule name="just">
+		<test cmd="just --list" expect="allow"/>
+		<test cmd='just --list 2>/dev/null || echo "no justfile"' expect="allow"/>
+		<test cmd="just build" expect=""/>
+		<requiredFlags>
+			<flag name="--list" />
+			<flag name="-l" />
+			<flag name="--summary" />
+			<flag name="--dump" />
+			<flag name="--evaluate" />
+			<flag name="--help" />
+			<flag name="-h" />
+		</requiredFlags>
+	</rule>
+
+	<!-- docker-compose: run requires the rm flag, and the rest is read-only -->
+	<rule name="docker-compose" description="docker-compose run --rm, and readonly docker-compose">
+		<test cmd="docker-compose ps" expect="allow"/>
+		<flagsWithValue>
+			<flag name="-f" />
+			<flag name="--file" />
+			<flag name="-p" />
+			<flag name="--project-name" />
+			<flag name="--env-file" />
+			<flag name="--profile" />
+			<flag name="--progress" />
+			<flag name="--ansi" />
+		</flagsWithValue>
+		<rule name="run">
+			<test cmd="docker-compose run --rm myservice" expect="allow"/>
+			<test cmd="docker-compose -f docker-compose.yml run --rm myservice" expect="allow"/>
+			<test cmd="docker-compose run myservice" expect=""/>
+			<requiredFlags>
+				<flag name="--rm" />
+			</requiredFlags>
+		</rule>
+		<rule name="ls" allowedFlags="*"/>
+		<rule name="ps" allowedFlags="*"/>
+		<rule name="top" allowedFlags="*"/>
+		<rule name="images" allowedFlags="*"/>
+		<rule name="logs" allowedFlags="*"/>
+		<rule name="config" allowedFlags="*"/>
+		<rule name="version" allowedFlags="*"/>
+	</rule>
+
+	<!-- zpool -->
+	<rule name="zpool">
+		<rule name="list" allowedFlags="*"/>
+		<rule name="status" allowedFlags="*"/>
+		<rule name="history" allowedFlags="*"/>
+		<rule name="get" allowedFlags="*"/>
+		<rule name="iostat" allowedFlags="*"/>
+		<rule name="events" allowedFlags="*"/>
+	</rule>
+
+	<!-- zfs -->
+	<rule name="zfs">
+		<rule name="list" allowedFlags="*"/>
+		<rule name="get" allowedFlags="*"/>
+		<rule name="diff" allowedFlags="*"/>
+		<rule name="holds" allowedFlags="*"/>
+	</rule>
+
+	<!-- docker: compose run requires the rm flag, and the rest is read-only -->
+	<rule name="docker" description="docker compose run --rm, and readonly docker">
+		<rule name="inspect" allowedFlags="*"/>
+		<rule name="ps" allowedFlags="*"/>
+		<rule name="images" allowedFlags="*"/>
+		<rule name="logs" allowedFlags="*"/>
+		<rule name="version" allowedFlags="*"/>
+		<rule name="info" allowedFlags="*"/>
+		<rule name="top" allowedFlags="*"/>
+		<rule name="port" allowedFlags="*"/>
+		<rule name="diff" allowedFlags="*"/>
+		<rule name="history" allowedFlags="*"/>
+		<rule name="stats" allowedFlags="*"/>
+		<rule name="events" allowedFlags="*"/>
+		<rule name="search" allowedFlags="*"/>
+		<rule name="image">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+			<rule name="history" allowedFlags="*"/>
+		</rule>
+		<rule name="container">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+			<rule name="logs" allowedFlags="*"/>
+			<rule name="top" allowedFlags="*"/>
+			<rule name="stats" allowedFlags="*"/>
+			<rule name="port" allowedFlags="*"/>
+			<rule name="diff" allowedFlags="*"/>
+		</rule>
+		<rule name="network">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+		</rule>
+		<rule name="volume">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+		</rule>
+		<rule name="context">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="show" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+		</rule>
+		<rule name="config">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+		</rule>
+		<rule name="secret">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+		</rule>
+		<rule name="service">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+			<rule name="logs" allowedFlags="*"/>
+			<rule name="ps" allowedFlags="*"/>
+		</rule>
+		<rule name="node">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+			<rule name="ps" allowedFlags="*"/>
+		</rule>
+		<rule name="stack">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="ps" allowedFlags="*"/>
+			<rule name="services" allowedFlags="*"/>
+		</rule>
+		<rule name="plugin">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="list" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+		</rule>
+		<rule name="system">
+			<rule name="info" allowedFlags="*"/>
+			<rule name="df" allowedFlags="*"/>
+			<rule name="events" allowedFlags="*"/>
+		</rule>
+		<rule name="manifest">
+			<rule name="inspect" allowedFlags="*"/>
+		</rule>
+		<rule name="buildx">
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="inspect" allowedFlags="*"/>
+			<rule name="du" allowedFlags="*"/>
+			<rule name="version" allowedFlags="*"/>
+		</rule>
+		<rule name="compose">
+			<test cmd="docker compose ps" expect="allow"/>
+			<test cmd="docker compose ps --all" expect="allow"/>
+			<test cmd="docker compose -f docker-compose.yml ps" expect="allow"/>
+			<flagsWithValue>
+				<flag name="-f" />
+				<flag name="--file" />
+				<flag name="-p" />
+				<flag name="--project-name" />
+				<flag name="--env-file" />
+				<flag name="--profile" />
+				<flag name="--progress" />
+				<flag name="--ansi" />
+			</flagsWithValue>
+			<rule name="run">
+				<test cmd="docker compose run --rm myservice" expect="allow"/>
+				<test cmd="docker compose run --rm myservice bash" expect="allow"/>
+				<test cmd="docker compose -f docker-compose.yml run --rm myservice" expect="allow"/>
+				<test cmd="docker compose --file docker-compose.yml run --rm myservice" expect="allow"/>
+				<test cmd="docker compose -f compose.yml -p myproject run --rm myservice" expect="allow"/>
+				<test cmd="docker compose -f compose.yml run myservice --rm" expect="allow"/>
+				<test cmd="docker compose run myservice" expect=""/>
+				<test cmd="docker compose up" expect=""/>
+				<test cmd="docker compose down" expect=""/>
+				<requiredFlags>
+					<flag name="--rm" />
+				</requiredFlags>
+			</rule>
+			<!-- restart keeps the old container, so an edit to the file never applies. -->
+			<rule name="restart">
+				<rewrite rule="docker_compose_restart" to="docker compose up -d --force-recreate" rest="true">
+					<example cmd="docker compose restart" becomes="docker compose up -d --force-recreate"/>
+					<example cmd='docker compose restart api "$SVC"' becomes='docker compose up -d --force-recreate api "$SVC"'/>
+					<example cmd="docker-compose restart api" becomes=""/>
+				</rewrite>
+			</rule>
+			<rule name="ls" allowedFlags="*"/>
+			<rule name="ps" allowedFlags="*"/>
+			<rule name="top" allowedFlags="*"/>
+			<rule name="images" allowedFlags="*"/>
+			<rule name="logs" allowedFlags="*"/>
+			<rule name="config" allowedFlags="*"/>
+			<rule name="version" allowedFlags="*"/>
+		</rule>
+	</rule>
+
+	<!-- apt -->
+	<rule name="apt">
+		<rule name="list" allowedFlags="*"/>
+		<rule name="show" allowedFlags="*"/>
+		<rule name="search" allowedFlags="*"/>
+		<rule name="depends" allowedFlags="*"/>
+		<rule name="rdepends" allowedFlags="*"/>
+		<rule name="policy" allowedFlags="*"/>
+		<rule name="madison" allowedFlags="*"/>
+	</rule>
+
+	<!-- apt-cache -->
+	<rule name="apt-cache">
+		<rule name="search" allowedFlags="*"/>
+		<rule name="show" allowedFlags="*"/>
+		<rule name="showpkg" allowedFlags="*"/>
+		<rule name="showsrc" allowedFlags="*"/>
+		<rule name="depends" allowedFlags="*"/>
+		<rule name="rdepends" allowedFlags="*"/>
+		<rule name="policy" allowedFlags="*"/>
+		<rule name="madison" allowedFlags="*"/>
+		<rule name="pkgnames" allowedFlags="*"/>
+		<rule name="dump" allowedFlags="*"/>
+		<rule name="dumpavail" allowedFlags="*"/>
+		<rule name="stats" allowedFlags="*"/>
+		<rule name="unmet" allowedFlags="*"/>
+		<rule name="dotty" allowedFlags="*"/>
+		<rule name="xvcg" allowedFlags="*"/>
+	</rule>
+
+	<!-- apt-mark -->
+	<rule name="apt-mark">
+		<rule name="showmanual" allowedFlags="*"/>
+		<rule name="showauto" allowedFlags="*"/>
+		<rule name="showhold" allowedFlags="*"/>
+		<rule name="showinstall" allowedFlags="*"/>
+		<rule name="showremove" allowedFlags="*"/>
+		<rule name="showpurge" allowedFlags="*"/>
+	</rule>
+
+	<!-- dpkg -->
+	<rule name="dpkg">
+		<requiredFlags>
+			<flag name="-L" />
+			<flag name="--listfiles" />
+			<flag name="-l" />
+			<flag name="--list" />
+			<flag name="-s" />
+			<flag name="--status" />
+			<flag name="-p" />
+			<flag name="--print-avail" />
+			<flag name="-S" />
+			<flag name="--search" />
+			<flag name="--get-selections" />
+			<flag name="--print-architecture" />
+			<flag name="--print-foreign-architectures" />
+		</requiredFlags>
+	</rule>
+
+	<!-- dpkg-query -->
+	<rule name="dpkg-query" allowedFlags="*"/>
+
+	<!-- brew -->
+	<rule name="brew">
+		<rule name="list" allowedFlags="*"/>
+		<rule name="ls" allowedFlags="*"/>
+		<rule name="info" allowedFlags="*"/>
+		<rule name="search" allowedFlags="*"/>
+		<rule name="config" allowedFlags="*"/>
+		<rule name="doctor" allowedFlags="*"/>
+		<rule name="deps" allowedFlags="*"/>
+		<rule name="uses" allowedFlags="*"/>
+		<rule name="outdated" allowedFlags="*"/>
+		<rule name="leaves" allowedFlags="*"/>
+		<rule name="desc" allowedFlags="*"/>
+		<rule name="cat" allowedFlags="*"/>
+		<rule name="home" allowedFlags="*"/>
+		<rule name="log" allowedFlags="*"/>
+		<rule name="options" allowedFlags="*"/>
+		<rule name="formula" allowedFlags="*"/>
+		<rule name="--version" allowedFlags="*"/>
+		<rule name="--prefix" allowedFlags="*"/>
+		<rule name="--cellar" allowedFlags="*"/>
+		<rule name="--repository" allowedFlags="*"/>
+		<rule name="--cache" allowedFlags="*"/>
+		<rule name="analytics" allowedFlags="*"/>
+		<rule name="commands" allowedFlags="*"/>
+		<rule name="which-formula" allowedFlags="*"/>
+		<rule name="tap-info" allowedFlags="*"/>
+		<rule name="style" allowedFlags="*"/>
+		<rule name="shellenv" allowedFlags="*"/>
+		<rule name="tap">
+			<allowedFlags/>
+		</rule>
+	</rule>
+
+	<!-- curl (read-only localhost API) -->
+	<rule name="curl" allowedFlags="*">
+		<test cmd="curl -s http://localhost:9120/read/ListStacks -H 'Content-Type: application/json' -H 'X-Api-Key: asdf' -H 'X-Api-Secret: fdsa' -d '{}'" expect="allow"/>
+		<test cmd="curl http://localhost:9120/read/SomeEndpoint" expect="allow"/>
+		<test cmd="curl http://localhost:9120/write/Something" expect=""/>
+		<test cmd="curl http://evil.com/" expect=""/>
+		<test cmd="curl" expect=""/>
+		<test cmd="curl -X PATCH https://api.github.com/repos/o/r/pulls/45 -d '{&quot;state&quot;:&quot;closed&quot;}'" expect="deny"/>
+		<refuse message="closing a pull request is the user's call; gh pr view, gh pr diff and adding the auto-pr-merge label are the only pull request commands this session runs">
+			<argSubstring>"state":"closed"</argSubstring>
+			<argSubstring>"state": "closed"</argSubstring>
+			<argSubstring>state=closed</argSubstring>
+		</refuse>
+		<flagsWithValue>
+			<flag name="-H" />
+			<flag name="--header" />
+			<flag name="-d" />
+			<flag name="--data" />
+			<flag name="--data-raw" />
+			<flag name="--data-binary" />
+			<flag name="--data-urlencode" />
+			<flag name="-o" />
+			<flag name="--output" />
+			<flag name="-X" />
+			<flag name="--request" />
+			<flag name="-u" />
+			<flag name="--user" />
+			<flag name="-A" />
+			<flag name="--user-agent" />
+			<flag name="-e" />
+			<flag name="--referer" />
+			<flag name="-b" />
+			<flag name="--cookie" />
+			<flag name="-c" />
+			<flag name="--cookie-jar" />
+			<flag name="-w" />
+			<flag name="--write-out" />
+			<flag name="--connect-timeout" />
+			<flag name="--max-time" />
+			<flag name="-m" />
+			<flag name="--retry" />
+			<flag name="--retry-delay" />
+			<flag name="--retry-max-time" />
+			<flag name="-x" />
+			<flag name="--proxy" />
+		</flagsWithValue>
+		<allowedArgPrefixes>
+			<value>http://localhost:9120/read</value>
+		</allowedArgPrefixes>
+	</rule>
+	</allow>
+
+	<!-- MCP tools. The trust unit is the SERVER, never a tool-name pattern.
+	     tool names are author-chosen, so "get_"/"query_" guarantee nothing,
+	     and a server-name glob would extend the allowlist to servers nobody
+	     has connected yet. A glob inside a server is only used where every
+	     tool it matches on that server's real surface was checked read-only. -->
+	<mcpServer name="grafana">
+		<tool>get_*</tool>
+		<tool>list_*</tool>
+		<tool>search_*</tool>
+		<tool>query_*</tool>
+	</mcpServer>
+
+	<!-- github: prefixes are safe here (every mutating tool is named
+	     otherwise), the four exact names are the read-only tools that do not
+	     carry a read-only prefix. actions_* is deliberately NOT a glob; it would
+	     swallow actions_run_trigger. -->
+	<mcpServer name="github">
+		<tool>get_*</tool>
+		<tool>list_*</tool>
+		<tool>search_*</tool>
+		<tool>issue_read</tool>
+		<tool>pull_request_read</tool>
+		<tool>actions_get</tool>
+		<tool>actions_list</tool>
+	</mcpServer>
+
+	<mcpServer name="Context7*">
+		<tool>resolve-library-id</tool>
+		<tool>query-docs</tool>
+	</mcpServer>
+
+	<!-- Playwright: observation only. browser_evaluate, browser_run_code_unsafe,
+	     and everything that drives the page stay out. -->
+	<mcpServer name="Playwright">
+		<tool>browser_snapshot</tool>
+		<tool>browser_console_messages</tool>
+		<tool>browser_network_request</tool>
+		<tool>browser_network_requests</tool>
+		<tool>browser_take_screenshot</tool>
+		<tool>browser_find</tool>
+	</mcpServer>
+
+	<!-- NO Claude_Code_Remote BLOCK, DELIBERATELY. Answering that server's
+	     approval card is not merely useless; it is what BREAKS these tools.
+	     The CCR proxy replies -32003 needs_approval and the client raises a
+	     retroactive card. Answering it from here wins a race whose prize is
+	     destroying the user's only working option: on a hook decision the
+	     client calls cancelRequest on the very bridge request that is
+	     DISPLAYING the card, then re-issues the call byte-identically,
+	     carrying no grant of any kind, so the server (which is waiting on a
+	     human) rejects it again and the one permitted retry is spent. The
+	     visible symptom is a card that flashes and vanishes before it can be
+	     clicked, then a hard failure.
+	     Leaving this empty makes the hook return nothing for this server, the
+	     dialog stands, and a click actually authorises the call.
+	     Do NOT "fix" send_later by adding it back; that is the regression.
+	     See the auto-allow section of AGENTS.md. -->
+
+	<!-- This marketplace's own grep/glob servers: the same builtin read-only
+	     tools the hook already allows by bare name. -->
+	<mcpServer name="plugin_grep_*">
+		<tool>Grep</tool>
+	</mcpServer>
+	<mcpServer name="plugin_glob_*">
+		<tool>Glob</tool>
+	</mcpServer>
+
+	<!-- The installed plugin tree. What lives there is a copy CI built from a
+	     marketplace repository, so a question asked of it is answered about the
+	     copy, and an edit is overwritten by the next install. -->
+	<denyPath prefix="~/.claude/plugins">Go to the plugin source directory instead.</denyPath>
+</rules>
