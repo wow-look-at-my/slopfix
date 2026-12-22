@@ -225,6 +225,10 @@ These are hook guards. `check --message` also runs `ask/prose-decision`, and `re
 
 `english/english.xml` also links an `owner/repo#N` reference in a message. That pattern cannot check existence. The `link-refs` guard thus stays the verified path.
 
+## translate: a whole message in another model's words
+
+[docs/translate.md](docs/translate.md) holds this section.
+
 ## xml tables: case and validation
 
 Every embedded XML table matches without regard to case unless the root or an entry says `case="sensitive"`. The nearest `case` on the way up from an entry decides, and `case="insensitive"` turns it back off. A rewrite takes the opening case of the text it replaces. `terminal/rules.xml` and `grepjson.xml` name shell words, flags and paths, so their schemas require a root that says `case="sensitive"`.

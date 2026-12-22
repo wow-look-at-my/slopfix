@@ -5,11 +5,8 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wow-look-at-my/go-containers/set"
 	"github.com/wow-look-at-my/slopfix"
@@ -24,7 +21,6 @@ import (
 	"github.com/wow-look-at-my/slopfix/noworkloss"
 	"github.com/wow-look-at-my/slopfix/rustfmt"
 	"github.com/wow-look-at-my/slopfix/terminal"
-	"github.com/wow-look-at-my/slopfix/twelvehour"
 )
 
 // The events a guard serves, as Claude Code spells them on the payload.
@@ -78,14 +74,12 @@ var guards = []guard{
 	{name: "md-budget", events: []string{eventSessionStart, eventPostToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(mdbudget.Run(r)) })},
 	{name: "laziness", events: []string{eventPreToolUse, eventStop}, run: reader(func(r *strings.Reader) hookResult { return hookResult(laziness.Run(r, repairPunt)) })},
 	{name: "agent-launch", events: []string{eventPreToolUse}, run: reader(func(r *strings.Reader) hookResult { return hookResult(agentlaunch.Run(r)) })},
+	{name: translateGuard, events: []string{eventSessionStart, eventMessageDisplay}, run: rememberModel},
 	{name: "link-refs", events: []string{eventMessageDisplay}, run: reader(func(r *strings.Reader) hookResult { return hookResult(linkrefs.Run(r)) })},
 	{name: "blame-language", events: []string{eventMessageDisplay}, run: reader(func(r *strings.Reader) hookResult { return hookResult(blamelanguage.Run(r)) })},
 	{name: "ask-properly", events: []string{eventMessageDisplay}, run: reader(func(r *strings.Reader) hookResult { return hookResult(askproperly.Run(r)) })},
 	{name: twelveHourGuard, events: []string{eventMessageDisplay}, run: func([]byte, writeSelection) hookResult { return hookResult{} }},
 }
-
-// twelveHourGuard runs over what the other display guards answered, so its rewrite and theirs both reach the reader.
-const twelveHourGuard = "twelve-hour"
 
 // repairPunt is the laziness/punt autofix, the one `fix --message` runs.
 func repairPunt(text string) string {
@@ -225,54 +219,6 @@ func preToolUse(payload []byte, serving []guard, write writeSelection) hookResul
 	out["hookSpecificOutput"] = spec
 	merged.Stdout = encode(out)
 	return merged
-}
-
-// messageDisplay composes what the reader sees. A guard that rewrites the
-// text replaces the base. A guard that appends a note adds its note.
-func messageDisplay(payload []byte, serving []guard, write writeSelection) hookResult {
-	var in struct {
-		Delta     string `json:"delta"`
-		MessageID string `json:"message_id"`
-		Final     bool   `json:"final"`
-	}
-	if json.Unmarshal(payload, &in) != nil {
-		return hookResult{}
-	}
-	base := in.Delta
-	var notes, stderr []string
-	for _, g := range serving {
-		res := g.run(payload, write)
-		if res.Stderr != "" {
-			stderr = append(stderr, res.Stderr)
-		}
-		spec, _ := decode(res.Stdout)["hookSpecificOutput"].(map[string]any)
-		content, _ := spec["displayContent"].(string)
-		if content == "" {
-			continue
-		}
-		if note, ok := strings.CutPrefix(content, in.Delta); ok {
-			notes = append(notes, note)
-			continue
-		}
-		base = content
-	}
-	if slices.ContainsFunc(serving, func(g guard) bool { return g.name == twelveHourGuard }) {
-		fences := filepath.Join(os.TempDir(), "slopfix-display-fences")
-		rewritten, err := twelvehour.Message(fences, in.MessageID, base, in.Final, time.Now())
-		base = rewritten
-		if err != nil {
-			stderr = append(stderr, err.Error()+"\n")
-		}
-	}
-	result := hookResult{Stderr: strings.Join(stderr, "")}
-	if base == in.Delta && len(notes) == 0 {
-		return result
-	}
-	result.Stdout = encode(map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName":  eventMessageDisplay,
-		"displayContent": base + strings.Join(notes, ""),
-	}})
-	return result
 }
 
 // merge joins what several guards answered to one event. A single answer

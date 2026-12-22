@@ -32,13 +32,13 @@ func init() {
 			"  PreToolUse         clean-bash, write, no-work-loss, rustfmt, auto-allow, busy-poll, laziness, agent-launch\n" +
 			"  PermissionRequest  auto-allow\n" +
 			"  PostToolUse        rustfmt, md-budget\n" +
-			"  SessionStart       md-budget\n" +
+			"  SessionStart       md-budget, translate\n" +
 			"  Stop               busy-poll, md-budget, laziness\n" +
-			"  MessageDisplay     link-refs, blame-language, ask-properly, twelve-hour\n\n" +
+			"  MessageDisplay     translate, link-refs, blame-language, ask-properly, twelve-hour\n\n" +
 			"On PreToolUse the guards run in that order. The first refusal is the\n" +
 			"answer, and a Bash rewrite reaches every guard after it. On Stop, every\n" +
-			"refusal is joined into one. On MessageDisplay, the rewrite and the notes\n" +
-			"are joined into what the reader sees.\n\n" +
+			"refusal is joined into one. On MessageDisplay, translate runs first. The\n" +
+			"rewrite and the notes are then joined into what the reader sees.\n\n" +
 			"The write guard repairs the text a write adds, lets the write through,\n" +
 			"and flags what the repair did not reach. An edit that changes a line of an\n" +
 			"existing file that `slopfix fix` would repair goes through with that line\n" +
