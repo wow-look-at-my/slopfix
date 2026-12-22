@@ -81,7 +81,6 @@ With a selector, `check` exits nonzero when a selected finding remains and zero 
 | PermissionRequest | `auto-allow` |
 | PostToolUse | `rustfmt`, `md-budget` |
 | SessionStart | `md-budget`, `translate` |
-| MessageDisplay | `translate`, `link-refs`, `blame-language`, `ask-properly`, `twelve-hour` |
 
 - On PreToolUse the first refusal is the answer. A rewrite of the tool input reaches every guard after it, so no guard judges a command that will not run.
 - On Stop, every refusal joins into one exit 2 with every reason. On MessageDisplay, `translate` runs first and every other guard reads its text. The `link-refs` rewrite is the base and each note follows it.

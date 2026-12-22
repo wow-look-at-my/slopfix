@@ -1,5 +1,7 @@
 package translate
 
+import _ "embed"
+
 import (
 	"encoding/json"
 	"os"
@@ -130,17 +132,17 @@ func TestAShortNoteStaysAsItIs(t *testing.T) {
 // A reader must get the whole original and the reason whenever the translation is not safe to show.
 func TestAFailureShowsTheOriginalAndTheReason(t *testing.T) {
 	linked := jargon + " See https://example.com/a/b."
-	fenced := jargon + "\n\n```sh\nmake all\n```\n"
+	fenced := jargon + testAFailureShowsTheOriginalAndTheReasonMd
 	for name, c := range map[string]struct {
 		message, result string
 		failed          bool
 		env             map[string]string
 		reason          string
 	}{
-		"the call fails":       {message: jargon, result: "Not logged in", failed: true, reason: "Not logged in"},
-		"no JSON":              {message: jargon, env: map[string]string{"STUB_JSON": "boom", "STUB_EXIT": "3"}, reason: "exit status 3"},
-		"no JSON and no error": {message: jargon, env: map[string]string{"STUB_JSON": ""}, reason: "not JSON"},
-		"no CLI":               {message: jargon, env: map[string]string{"CLAUDE_CODE_EXECPATH": "", "PATH": ""}, reason: "claude"},
+		"the call fails":               {message: jargon, result: "Not logged in", failed: true, reason: "Not logged in"},
+		"no JSON":                      {message: jargon, env: map[string]string{"STUB_JSON": "boom", "STUB_EXIT": "3"}, reason: "exit status 3"},
+		"no JSON and no error":         {message: jargon, env: map[string]string{"STUB_JSON": ""}, reason: "not JSON"},
+		"no CLI":                       {message: jargon, env: map[string]string{"CLAUDE_CODE_EXECPATH": "", "PATH": ""}, reason: "claude"},
 		"an answer, not a translation": {message: jargon, result: "Sure, done.", reason: "words"},
 		"a lost link":                  {message: linked, result: plain, reason: "https://example.com/a/b"},
 		"a lost block":                 {message: fenced, result: plain, reason: "code block 1"},
@@ -161,7 +163,7 @@ func TestAFailureShowsTheOriginalAndTheReason(t *testing.T) {
 }
 
 func TestCodeBlocksComeBackAsWritten(t *testing.T) {
-	block := "   ```sh\n   echo '```'  \n\n   exit 1\n   ```"
+	block := testCodeBlocksComeBackAsWrittenMd
 	open := "~~~\nnever closed"
 	message := jargon + "\n\n" + block + "\n\nmore\n\n" + open
 	seen := stub(t, plain+"\n\n   ⟦block 1⟧\n\nMore.\n\n⟦block 2⟧", false)
@@ -184,3 +186,9 @@ func TestSweepTakesOnlyOldState(t *testing.T) {
 	assert.False(t, exists(filepath.Join(stateDir(), "message-old")))
 	assert.True(t, exists(filepath.Join(stateDir(), "message-new")))
 }
+
+//go:embed testdata/test-a-failure-shows-the-original-and-the-reason.md
+var testAFailureShowsTheOriginalAndTheReasonMd string
+
+//go:embed testdata/test-code-blocks-come-back-as-written.md
+var testCodeBlocksComeBackAsWrittenMd string
