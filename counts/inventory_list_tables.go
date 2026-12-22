@@ -10,7 +10,8 @@ import (
 var (
 	fenceOpen   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
 	headingOpen = regexp.MustCompile(`^ {0,3}#{1,6}(\s|$)`)
-	tableRule   = regexp.MustCompile(`^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$`))
+	tableRule   = regexp.MustCompile(`^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$`)
+)
 
 // structure is where a document's fences, headings and tables sit, by line from zero.
 type structure struct {

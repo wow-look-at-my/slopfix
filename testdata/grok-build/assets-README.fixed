@@ -591,13 +591,13 @@ grok -p "Your prompt here"
 | `-r, --resume <ID_OR_TITLE>` | Resume an existing session by ID, or by title for the current directory, ignoring letter case (a sole explicitly renamed title wins among duplicates; remaining duplicates error with their IDs; UUID-shaped values are always treated as IDs) |
 | `-c, --continue`        | Continue the most recent session in current directory |
 | `--cwd <PATH>`          | Working directory                                     |
-| `--output-format <FMT>` | Output format |
+| `--output-format <FMT>` | Output format: `plain`, `json`, `streaming-json`      |
 | `--always-approve`      | Auto-approve tool executions                          |
 | `--rules <TEXT>`        | Custom rules for the system prompt                    |
 | `--tools <TOOLS>`       | Allowlist of built-in tools (comma-separated). Only the listed tools will be available; all others are removed. Headless mode only. |
 | `--disallowed-tools <TOOLS>` | Denylist of built-in tools to remove (comma-separated). Listed tools are stripped from the agent's toolset. Supports `Agent` / `Agent(type)` entries to restrict subagent spawning (see below). Headless mode only. |
 | `--max-turns <N>`       | Maximum number of agentic turns before stopping       |
-| `--reasoning-effort` / `--effort <LEVEL>` | Reasoning effort. TUI and headless. |
+| `--reasoning-effort` / `--effort <LEVEL>` | Reasoning effort (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`; also per-model menu ids like `deep`). TUI and headless. |
 | `--permission-mode <MODE>` | Permission mode for tool approvals                 |
 | `--allow <RULE>`        | Permission allow rule with glob patterns (repeatable). See below. |
 | `--deny <RULE>`         | Permission deny rule with glob patterns (repeatable). See below.  |
@@ -605,6 +605,20 @@ grok -p "Your prompt here"
 #### Tool Filtering (`--tools` / `--disallowed-tools`)
 
 Use `--tools` to restrict the agent to an explicit set of tools (allowlist), or `--disallowed-tools` to remove specific tools from the default set (denylist). Both accept a comma-separated list of tool names.
+
+Tool names correspond to the internal tool IDs shown below. For quick reference:
+
+| Display Name   | Tool ID for `--tools` / `--disallowed-tools` |
+| -------------- | --------------------------------------------- |
+| bash           | `run_terminal_cmd`                            |
+| grep           | `grep`                                        |
+| read_file      | `read_file`                                   |
+| search_replace | `search_replace`                              |
+| list_dir       | `list_dir`                                    |
+| web_search     | `web_search`                                  |
+| web_fetch      | `web_fetch`                                   |
+| todo_write     | `todo_write`                                  |
+| task           | `task`                                        |
 
 ```bash
 # Only allow read-only tools
