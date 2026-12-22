@@ -1,6 +1,6 @@
 // The allow path's reader.
 
-package autoallow
+package terminal
 
 import (
 	"path"

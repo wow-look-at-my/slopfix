@@ -1,40 +1,13 @@
-// The vocabulary the walk is built on: what a word says.
+// shellwords.go resolves the files and directories a command names.
 
-package noworkloss
+package terminal
 
 import (
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/wow-look-at-my/slopfix/shellwalk"
-	"mvdan.cc/sh/v3/syntax"
 )
-
-// The vocabulary the walk is built on: what a word says.
-
-func wordText(wd *syntax.Word) word {
-	w := shellwalk.WordText(wd)
-	return word{text: w.Text, static: w.Static}
-}
-
-func commandName(t string) string { return shellwalk.CommandName(t) }
-
-func stripWrappers(argv []word) []word {
-	shared := make([]shellwalk.Word, len(argv))
-	for i, a := range argv {
-		shared[i] = shellwalk.Word{Text: a.text, Static: a.static}
-	}
-	shared = shellwalk.StripWrappers(shared)
-	out := make([]word, len(shared))
-	for i, a := range shared {
-		out[i] = word{text: a.Text, static: a.Static}
-	}
-	return out
-}
-
-func isShell(name string) bool { return shellwalk.IsShell(name) }
 
 // apeMagics open an Actually Portable Executable.
 var apeMagics = []string{"MZqFpD='", "jartsr='", "APEDBG='"}
@@ -77,16 +50,16 @@ func hasShellShebang(path string) bool {
 		return false
 	}
 	for _, field := range strings.Fields(line[2:]) {
-		if isShell(filepath.Base(field)) {
+		if IsShell(filepath.Base(field)) {
 			return true
 		}
 	}
 	return false
 }
 
-// abs resolves an operand against the directory its command runs in. An empty
+// Abs resolves an operand against the directory its command runs in. An empty
 // result means the answer is not knowable, which every caller treats as deny.
-func abs(cwd, p string) string {
+func Abs(cwd, p string) string {
 	if p == "" {
 		return ""
 	}
@@ -100,7 +73,7 @@ func abs(cwd, p string) string {
 	if filepath.IsAbs(p) {
 		return filepath.Clean(p)
 	}
-	if cwd == unknownDirText {
+	if cwd == UnknownDir {
 		return ""
 	}
 	return filepath.Clean(filepath.Join(cwd, p))
@@ -109,21 +82,21 @@ func abs(cwd, p string) string {
 // resolveDir computes the directory a cd lands in. An operand that is not
 // statically known -- `cd $DIR`, `cd -` -- yields the unknown marker, which makes
 // every later write in the chain undecidable and therefore denied.
-func resolveDir(cwd string, eff []word) string {
+func resolveDir(cwd string, eff []Word) string {
 	for _, a := range eff[1:] {
-		if a.text == "-" {
-			return unknownDirText
+		if a.Text == "-" {
+			return UnknownDir
 		}
-		if strings.HasPrefix(a.text, "-") {
+		if strings.HasPrefix(a.Text, "-") {
 			continue
 		}
-		if !a.static {
-			return unknownDirText
+		if !a.Static {
+			return UnknownDir
 		}
-		return abs(cwd, a.text)
+		return Abs(cwd, a.Text)
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		return filepath.Clean(home) // bare `cd`
 	}
-	return unknownDirText
+	return UnknownDir
 }

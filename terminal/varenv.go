@@ -1,6 +1,6 @@
 // varTable holds the shell variables proven to hold a static value where they are read.
 
-package noworkloss
+package terminal
 
 import (
 	"os"
@@ -12,7 +12,7 @@ import (
 )
 
 // varTable holds the shell variables proven to hold a static value where they are read.
-type varTable map[string]word
+type varTable map[string]Word
 
 // varMutatingCommands names every command that can set a variable this scan
 // does not read as an assignment. Any of them disables resolution entirely.
@@ -24,8 +24,8 @@ var varMutatingCommands = set.Of[string](
 // mutatesAVariable reports whether a call can bind a name behind this scan's
 // back. `set` is the exception: a shell option binds nothing, and only an
 // operand form rebinds the positional parameters.
-func mutatesAVariable(eff []word) bool {
-	name := commandName(eff[0].text)
+func mutatesAVariable(eff []Word) bool {
+	name := CommandName(eff[0].Text)
 	if !varMutatingCommands.Contains(name) {
 		return false
 	}
@@ -38,7 +38,7 @@ func mutatesAVariable(eff []word) bool {
 // setRebindsParameters reports whether a `set` call carries operands rather
 // than options. A bare `set`, a `--`, and any word that is not an option all
 // count; `-o`/`+o` consume the option name that follows them.
-func setRebindsParameters(args []word) bool {
+func setRebindsParameters(args []Word) bool {
 	if len(args) == 0 {
 		return true
 	}
@@ -48,16 +48,16 @@ func setRebindsParameters(args []word) bool {
 			optionName = false
 			continue
 		}
-		if !a.static {
+		if !a.Static {
 			return true
 		}
-		if !strings.HasPrefix(a.text, "-") && !strings.HasPrefix(a.text, "+") {
+		if !strings.HasPrefix(a.Text, "-") && !strings.HasPrefix(a.Text, "+") {
 			return true
 		}
-		if a.text == "--" || a.text == "-" || a.text == "+" {
+		if a.Text == "--" || a.Text == "-" || a.Text == "+" {
 			return true
 		}
-		if a.text == "-o" || a.text == "+o" {
+		if a.Text == "-o" || a.Text == "+o" {
 			optionName = true
 		}
 	}
@@ -138,11 +138,11 @@ func (c *varScan) command(cmd syntax.Command, risky bool) {
 			c.scanWord(a)
 		}
 		if len(x.Args) > 0 {
-			argv := make([]word, 0, len(x.Args))
+			argv := make([]Word, 0, len(x.Args))
 			for _, wd := range x.Args {
-				argv = append(argv, wordText(wd))
+				argv = append(argv, WordText(wd))
 			}
-			if eff := stripWrappers(argv); len(eff) > 0 && mutatesAVariable(eff) {
+			if eff := StripWrappers(argv); len(eff) > 0 && mutatesAVariable(eff) {
 				c.abort = true
 			}
 		}
@@ -238,28 +238,28 @@ var tempRoots = []string{"/tmp", "/var/tmp"}
 func mktempPath(wd *syntax.Word) (word, bool) {
 	sub, ok := soleCmdSubst(wd)
 	if !ok || len(sub.Stmts) != 1 || sub.Stmts[0] == nil {
-		return word{}, false
+		return Word{}, false
 	}
 	call, ok := sub.Stmts[0].Cmd.(*syntax.CallExpr)
 	if !ok || len(call.Args) == 0 || len(call.Assigns) > 0 {
-		return word{}, false
+		return Word{}, false
 	}
-	argv := make([]word, 0, len(call.Args))
+	argv := make([]Word, 0, len(call.Args))
 	for _, a := range call.Args {
-		argv = append(argv, wordText(a))
+		argv = append(argv, WordText(a))
 	}
-	if eff := stripWrappers(argv); len(eff) == 0 || commandName(eff[0].text) != "mktemp" {
-		return word{}, false
+	if eff := StripWrappers(argv); len(eff) == 0 || CommandName(eff[0].Text) != "mktemp" {
+		return Word{}, false
 	}
 	for i, a := range call.Args {
-		if i == 0 || strings.HasPrefix(argv[i].text, "-") {
+		if i == 0 || strings.HasPrefix(argv[i].Text, "-") {
 			continue
 		}
 		if !underTempRoot(a) {
-			return word{}, false
+			return Word{}, false
 		}
 	}
-	return word{text: filepath.Join(os.TempDir(), "mktemp-created-file"), static: true}, true
+	return Word{Text: filepath.Join(os.TempDir(), "mktemp-created-file"), Static: true}, true
 }
 
 // underTempRoot reports whether a template names a path inside the temp
@@ -327,7 +327,7 @@ func soleCmdSubst(wd *syntax.Word) (*syntax.CmdSubst, bool) {
 // reference takes vars[NAME]. Anything else stays unresolved.
 func resolveWord(wd *syntax.Word, vars varTable) word {
 	if wd == nil {
-		return word{static: true}
+		return Word{Static: true}
 	}
 	var b strings.Builder
 	static := true
@@ -336,12 +336,12 @@ func resolveWord(wd *syntax.Word, vars varTable) word {
 			static = false
 		}
 	}
-	return word{text: b.String(), static: static}
+	return Word{Text: b.String(), Static: static}
 }
 
 // resolvePart appends a part's literal text into b, reporting whether the
 // text is fully known. It never writes partial text for a part it cannot
-// resolve, matching shellwalk.WordText. An unresolved word carries no text
+// resolve, matching WordText. An unresolved word carries no text
 // that could pass for a real path.
 func resolvePart(p syntax.WordPart, vars varTable, b *strings.Builder) bool {
 	switch x := p.(type) {
@@ -361,7 +361,7 @@ func resolvePart(p syntax.WordPart, vars varTable, b *strings.Builder) bool {
 		return ok
 	case *syntax.ParamExp:
 		if v, found := simpleVar(x, vars); found {
-			b.WriteString(v.text)
+			b.WriteString(v.Text)
 			return true
 		}
 		return false
@@ -374,7 +374,7 @@ func resolvePart(p syntax.WordPart, vars varTable, b *strings.Builder) bool {
 // makes the value depend on something this scan cannot evaluate.
 func simpleVar(x *syntax.ParamExp, vars varTable) (word, bool) {
 	if x == nil || x.Param == nil {
-		return word{}, false
+		return Word{}, false
 	}
 	// The leading BASH_SOURCE element names the file the running script was
 	// read from.
@@ -385,7 +385,7 @@ func simpleVar(x *syntax.ParamExp, vars varTable) (word, bool) {
 	}
 	if x.Excl || x.Length || x.Width || x.Index != nil || x.Slice != nil ||
 		x.Repl != nil || x.Names != 0 || x.Exp != nil {
-		return word{}, false
+		return Word{}, false
 	}
 	v, ok := vars[x.Param.Value]
 	return v, ok

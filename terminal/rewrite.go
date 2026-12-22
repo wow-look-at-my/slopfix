@@ -1,6 +1,6 @@
 // rewrite.go applies the <rewrite> entries of rules.xml to a parsed command.
 
-package autoallow
+package terminal
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wow-look-at-my/slopfix/shellwalk"
+	"github.com/wow-look-at-my/go-containers/set"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -60,9 +60,10 @@ func RewriteRules() []string {
 	if err != nil {
 		return nil
 	}
+	seen := set.New[string]()
 	var names []string
 	for _, r := range table {
-		if !slices.Contains(names, r.rule) {
+		if seen.Add(r.rule) {
 			names = append(names, r.rule)
 		}
 	}
@@ -130,7 +131,7 @@ func (r rewrite) apply(args []*syntax.Word, read bool) []*syntax.Word {
 		return nil
 	}
 	for i, names := range r.path {
-		w := shellwalk.WordText(args[i])
+		w := WordText(args[i])
 		if !w.Static || !slices.Contains(names, w.Text) {
 			return nil
 		}
@@ -144,7 +145,7 @@ func (r rewrite) apply(args []*syntax.Word, read bool) []*syntax.Word {
 	var groups []string
 	needed := 0
 	for i := 0; i < len(args); i++ {
-		w := shellwalk.WordText(args[i])
+		w := WordText(args[i])
 		if !w.Static {
 			return nil
 		}

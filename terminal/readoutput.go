@@ -1,6 +1,6 @@
 // postInput is the part of the PostToolUse payload RunPost reads.
 
-package bashclean
+package terminal
 
 import (
 	"encoding/json"

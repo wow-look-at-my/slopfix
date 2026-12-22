@@ -1,4 +1,4 @@
-package autoallow
+package terminal
 
 import (
 	"bytes"
@@ -31,7 +31,7 @@ func verdict(t *testing.T, event, tool, cwd string, input map[string]any) (strin
 	})
 	require.NoError(t, err)
 
-	res := Run(bytes.NewReader(payload))
+	res := RunPermission(bytes.NewReader(payload))
 	if res.Stdout == "" {
 		return "", ""
 	}

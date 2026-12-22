@@ -1,6 +1,6 @@
 // StdinMarkers are the operands naming stdin as the source of the program.
 
-package shellwalk
+package terminal
 
 import (
 	"strings"

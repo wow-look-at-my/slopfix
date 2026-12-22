@@ -8,7 +8,7 @@
 // The narration becomes `:`, and dropNoops then removes that `:` from its
 // list or chain. A `:` stays in a pipeline, or where its status decides a
 // condition.
-package bashclean
+package terminal
 
 import (
 	"regexp"

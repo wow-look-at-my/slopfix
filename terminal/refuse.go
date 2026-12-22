@@ -1,6 +1,6 @@
 // Refusal denies a command outright, with Message as the reason.
 
-package autoallow
+package terminal
 
 import "strings"
 

@@ -1,4 +1,4 @@
-package autoallow
+package terminal
 
 import (
 	"testing"

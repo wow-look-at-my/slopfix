@@ -1,4 +1,4 @@
-package bashclean
+package terminal
 
 import (
 	"encoding/json"
@@ -42,7 +42,7 @@ func TestRunFailsOpen(t *testing.T) {
 		"unparseable bash": payload(t, "Bash", "if true; then"),
 		"nothing to do":    payload(t, "Bash", "set -o pipefail; ls"),
 	} {
-		res := Run(strings.NewReader(in))
+		res := RunClean(strings.NewReader(in))
 		assert.Empty(t, res.Stdout, name)
 		assert.Equal(t, 0, res.Code, name)
 	}
@@ -51,7 +51,7 @@ func TestRunFailsOpen(t *testing.T) {
 // A rewrite carries updatedInput and nothing else: no permissionDecision, no
 // systemMessage. The rest of tool_input rides along untouched.
 func TestRunRewriteIsSilent(t *testing.T) {
-	res := Run(strings.NewReader(payload(t, "Bash", "ls 2>/dev/null")))
+	res := RunClean(strings.NewReader(payload(t, "Bash", "ls 2>/dev/null")))
 	require.NotEmpty(t, res.Stdout)
 
 	var out map[string]any
@@ -79,7 +79,7 @@ func TestRunDenyCarriesTheAlternative(t *testing.T) {
 		"truncate -s 0 -r ref f":        "recycler trash",
 		"rm --one-file-system x":        "cannot be translated",
 	} {
-		res := Run(strings.NewReader(payload(t, "Bash", command)))
+		res := RunClean(strings.NewReader(payload(t, "Bash", command)))
 		require.NotEmpty(t, res.Stdout, command)
 
 		var out map[string]any
@@ -98,8 +98,8 @@ func TestRunLogsToTheDebugChannel(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "cleanup.log")
 	t.Setenv("CLEANUP_BASH_CMDS_LOG", path)
 
-	Run(strings.NewReader(payload(t, "Bash", "rm -rf build | cat")))
-	Run(strings.NewReader(payload(t, "Bash", "rm --one-file-system x")))
+	RunClean(strings.NewReader(payload(t, "Bash", "rm -rf build | cat")))
+	RunClean(strings.NewReader(payload(t, "Bash", "rm --one-file-system x")))
 
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)

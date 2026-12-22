@@ -1,6 +1,6 @@
 // GrepJSONSpec is what grepjson.xml is held to.
 
-package bashclean
+package terminal
 
 import (
 	_ "embed"
@@ -46,12 +46,12 @@ func checkGrepFlag(n *xmlcheck.Node, _ bool) []string {
 
 // ValidateGrepJSON holds a grepjson.xml to GrepJSONSpec.
 func ValidateGrepJSON(raw []byte) error {
-	return xmlcheck.Run(GrepJSONSpec(), xmlcheck.File{Name: "bashclean/grepjson.xml", Raw: raw})
+	return xmlcheck.Run(GrepJSONSpec(), xmlcheck.File{Name: "terminal/grepjson.xml", Raw: raw})
 }
 
 // init stops the binary at start-up when the embedded table is invalid.
 func init() {
 	if err := ValidateGrepJSON(grepJSONXML); err != nil {
-		panic("bashclean: " + err.Error())
+		panic("terminal: " + err.Error())
 	}
 }

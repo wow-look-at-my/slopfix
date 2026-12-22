@@ -1,6 +1,6 @@
 // gitRM is a `git rm` call that deletes working-tree files.
 
-package bashclean
+package terminal
 
 import (
 	"strings"

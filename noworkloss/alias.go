@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // An alias hides a destructive verb behind a harmless name, so aliases are read from git rather than guessed.
@@ -20,7 +21,7 @@ func newAliasResolver() *aliasResolver {
 func (a *aliasResolver) table(dir string) map[string]string {
 	// Aliases usually live in ~/.gitconfig, which is readable from anywhere,
 	// so an unresolvable directory still gets a useful answer.
-	if dir == unknownDirText {
+	if dir == terminal.UnknownDir {
 		dir = "."
 	}
 	if t, ok := a.cache[dir]; ok {
@@ -46,11 +47,11 @@ func (a *aliasResolver) table(dir string) map[string]string {
 // expand turns `git <alias> args` into the segments it runs. Returns nil when
 // the verb is a builtin (git resolves those ahead of aliases and refuses to
 // let an alias shadow a builtin) or when no such alias exists.
-func (a *aliasResolver) expand(seg segment, depth int) []segment {
+func (a *aliasResolver) expand(seg terminal.Segment, depth int) []terminal.Segment {
 	if depth >= maxAliasDepth {
 		return nil
 	}
-	g, ok := parseGit(seg.argv, seg.cwd, seg.relocated)
+	g, ok := parseGit(seg.Argv, seg.Cwd, seg.Relocated)
 	if !ok || g.verb == "" || gitBuiltins.Contains(g.verb) {
 		return nil
 	}
@@ -58,7 +59,7 @@ func (a *aliasResolver) expand(seg segment, depth int) []segment {
 	if !found || value == "" {
 		return nil
 	}
-	rest := argsAfterVerb(seg.argv, g.verb)
+	rest := argsAfterVerb(seg.Argv, g.verb)
 
 	// A `!` alias is a shell command, not a git subcommand. It gets parsed as
 	// shell -- which is also what lets `!git reset --hard` be seen at all.
@@ -67,27 +68,27 @@ func (a *aliasResolver) expand(seg segment, depth int) []segment {
 		if len(rest) > 0 {
 			text += " " + shellJoin(rest)
 		}
-		segs, _, parsed := parseSegments(text, g.dir)
+		segs, _, parsed := terminal.ParseSegments(text, g.dir)
 		if !parsed {
 			return nil
 		}
 		return segs
 	}
 
-	argv := []word{{text: "git", static: true}}
+	argv := []terminal.Word{{Text: "git", Static: true}}
 	for _, fld := range strings.Fields(value) {
-		argv = append(argv, word{text: fld, static: true})
+		argv = append(argv, terminal.Word{Text: fld, Static: true})
 	}
 	argv = append(argv, rest...)
-	return []segment{{argv: argv, cwd: g.dir, relocated: seg.relocated}}
+	return []terminal.Segment{{Argv: argv, Cwd: g.dir, Relocated: seg.Relocated}}
 }
 
 const maxAliasDepth = 3
 
 // argsAfterVerb returns the words following the subcommand.
-func argsAfterVerb(argv []word, verb string) []word {
+func argsAfterVerb(argv []terminal.Word, verb string) []terminal.Word {
 	for i, a := range argv {
-		if a.text == verb {
+		if a.Text == verb {
 			return argv[i+1:]
 		}
 	}

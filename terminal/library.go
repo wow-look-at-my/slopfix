@@ -1,6 +1,6 @@
 // library.go is the shipped table as a library, for a program that keeps its own permission chain.
 
-package autoallow
+package terminal
 
 import (
 	"slices"

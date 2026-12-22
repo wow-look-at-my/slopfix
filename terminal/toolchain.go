@@ -5,7 +5,7 @@
 // redirect are stripped silently, so the command runs bare and the whole output
 // lands where it is read. A substitution cannot be stripped without changing
 // what the script computes, so it is denied instead.
-package bashclean
+package terminal
 
 import (
 	"mvdan.cc/sh/v3/syntax"

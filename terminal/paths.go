@@ -2,7 +2,7 @@
 // RUNS. A path rule asks where it reaches, whichever tool asks.
 //
 // It is a setting rather than a rule of its own.
-package autoallow
+package terminal
 
 import (
 	"os"

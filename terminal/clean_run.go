@@ -5,7 +5,7 @@
 // permissionDecision, so the normal permission flow still judges the rewritten
 // command, and it says nothing to the model. A visible hook message lets the
 // model blame the hook for its own command mistakes.
-package bashclean
+package terminal
 
 import (
 	"encoding/json"
@@ -14,7 +14,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/wow-look-at-my/slopfix/autoallow"
 )
 
 // Input is the part of the PreToolUse payload this reads.
@@ -31,9 +30,9 @@ type HookResult struct {
 	Code   int
 }
 
-// Run reads a payload from r and returns the hook's response. Silence lets the
+// RunClean reads a payload from r and returns the hook's response. Silence lets the
 // command through untouched, which is every failure path as well.
-func Run(r io.Reader) HookResult {
+func RunClean(r io.Reader) HookResult {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return HookResult{}
@@ -86,7 +85,7 @@ func logLine(format string, args ...any) {
 }
 
 // denyReason turns a rule name into the sentence the model reads.
-func denyReason(rule string) string { return autoallow.RefusalText(rule) }
+func denyReason(rule string) string { return RefusalText(rule) }
 
 func denyPayload(reason string) string {
 	payload := map[string]any{

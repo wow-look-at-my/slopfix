@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // A hung git costs the session directly, and past this budget unknown denies.
@@ -42,7 +43,7 @@ type repoCache struct{ m map[string]*repoState }
 func newRepoCache() *repoCache { return &repoCache{m: map[string]*repoState{}} }
 
 func (c *repoCache) probe(dir string) *repoState {
-	if dir == unknownDirText {
+	if dir == terminal.UnknownDir {
 		return &repoState{err: errUnknownDir}
 	}
 	if st, ok := c.m[dir]; ok {
@@ -217,14 +218,14 @@ func (st *repoState) atRisk(f *finding, cwd string) (tracked, untracked, ignored
 
 // coversPath reports whether a command operand names a status entry, either
 // directly or by containing it.
-func coversPath(root, cwd string, operand word, entry string) bool {
-	if !operand.static {
+func coversPath(root, cwd string, operand terminal.Word, entry string) bool {
+	if !operand.Static {
 		// An operand that is not static names no path this can compare.
 		return false
 	}
-	abs := operand.text
+	abs := operand.Text
 	if !filepath.IsAbs(abs) {
-		if cwd == unknownDirText {
+		if cwd == terminal.UnknownDir {
 			return false
 		}
 		abs = filepath.Join(cwd, abs)

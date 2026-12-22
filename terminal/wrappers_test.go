@@ -1,4 +1,4 @@
-package bashclean
+package terminal
 
 import (
 	"testing"
@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Every rule resolves the program through shellwalk, so the `rm` entry covers
+// Every rule resolves the program through StripWrappers, so the `rm` entry covers
 // the wrapper prefixes and the absolute path too. The hand-rolled resolver this
 // replaced saw `command`, `builtin` and a leading backslash, so `sudo rm -rf
 // build` reached the shell untouched.

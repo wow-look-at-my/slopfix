@@ -1,6 +1,6 @@
 // Such a statement makes a list or a chain look like work. A pipeline keeps
 // its stages, because a stage decides where the stage before it writes.
-package bashclean
+package terminal
 
 import (
 	"reflect"

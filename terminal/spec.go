@@ -1,6 +1,6 @@
 // Spec is what rules.xml is held to.
 
-package autoallow
+package terminal
 
 import (
 	_ "embed"
@@ -51,7 +51,7 @@ func checkRule(n *xmlcheck.Node, _ bool) []string {
 
 // Validate holds a rules file to Spec.
 func Validate(data []byte) error {
-	if err := xmlcheck.Run(Spec(), xmlcheck.File{Name: "autoallow/rules.xml", Raw: data}); err != nil {
+	if err := xmlcheck.Run(Spec(), xmlcheck.File{Name: "terminal/rules.xml", Raw: data}); err != nil {
 		return err
 	}
 	_, err := loadXMLRules(data)
@@ -62,6 +62,6 @@ func Validate(data []byte) error {
 // than letting a rule that cannot fire sit in it.
 func init() {
 	if err := Validate(rulesXML); err != nil {
-		panic("autoallow: " + err.Error())
+		panic("terminal: " + err.Error())
 	}
 }

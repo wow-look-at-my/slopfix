@@ -1,4 +1,4 @@
-package shellwalk
+package terminal
 
 import (
 	"strings"

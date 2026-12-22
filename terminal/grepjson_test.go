@@ -1,4 +1,4 @@
-package bashclean
+package terminal
 
 import (
 	"encoding/json"
@@ -119,7 +119,7 @@ func TestTheHookResolvesARelativePathAgainstThePayloadCwd(t *testing.T) {
 		"tool_input": map[string]string{"command": "grep version data.json"},
 	})
 	require.NoError(t, err)
-	out := Run(strings.NewReader(string(payload)))
+	out := RunClean(strings.NewReader(string(payload)))
 	assert.Contains(t, out.Stdout, `jq -n -r --arg re`)
 }
 

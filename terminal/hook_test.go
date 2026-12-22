@@ -1,4 +1,4 @@
-package autoallow
+package terminal
 
 import (
 	"bytes"
@@ -124,7 +124,7 @@ func TestDuplicateEntriesDenyWins(t *testing.T) {
 
 func TestReadAllowed(t *testing.T) {
 	input := `{"hook_event_name":"PermissionRequest","tool_name":"Read","tool_input":{"file_path":"/any/path/file.txt"}}`
-	output := Run(strings.NewReader(input)).Stdout
+	output := RunPermission(strings.NewReader(input)).Stdout
 
 	var resp PermissionResponse
 	require.NoError(t, json.Unmarshal([]byte(output), &resp), "output was: %s", output)

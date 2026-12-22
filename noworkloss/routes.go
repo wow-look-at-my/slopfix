@@ -8,6 +8,7 @@ import (
 
 	"github.com/wow-look-at-my/go-containers/set"
 	"mvdan.cc/sh/v3/syntax"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // noFlags is scanArgs' "this command has no value-taking flags" argument.
@@ -27,8 +28,8 @@ type write struct {
 
 // classify returns every write a segment performs. What it closes is every
 // route where the command text itself performs or directs the write.
-func classify(seg segment, roots []string, aliases *aliasResolver, depth int) []write {
-	return stampScriptWrites(classifyRoutes(seg, roots, aliases, depth), seg.fromScript)
+func classify(seg terminal.Segment, roots []string, aliases *aliasResolver, depth int) []write {
+	return stampScriptWrites(classifyRoutes(seg, roots, aliases, depth), seg.FromScript)
 }
 
 // stampScriptWrites records where a write came from, in a single place, so a route
@@ -43,13 +44,13 @@ func stampScriptWrites(out []write, fromScript bool) []write {
 	return out
 }
 
-func classifyRoutes(seg segment, roots []string, aliases *aliasResolver, depth int) []write {
+func classifyRoutes(seg terminal.Segment, roots []string, aliases *aliasResolver, depth int) []write {
 	out := redirectWrites(seg)
-	if len(seg.argv) == 0 {
+	if len(seg.Argv) == 0 {
 		return out
 	}
-	name := commandName(seg.argv[0].text)
-	rest := seg.argv[1:]
+	name := terminal.CommandName(seg.Argv[0].Text)
+	rest := seg.Argv[1:]
 
 	if allowedFormatter(name, rest) {
 		return out
@@ -74,29 +75,29 @@ func classifyRoutes(seg segment, roots []string, aliases *aliasResolver, depth i
 	return append(out, fileWrites(seg, name, rest, roots)...)
 }
 
-func redirectWrites(seg segment) []write {
+func redirectWrites(seg terminal.Segment) []write {
 	var out []write
-	for _, r := range seg.redirs {
-		if !writesFile(r) || isDeviceFile(r.file.text) {
+	for _, r := range seg.Redirs {
+		if !writesFile(r) || isDeviceFile(r.File.Text) {
 			continue
 		}
 		op := ">"
-		if r.op == syntax.AppOut || r.op == syntax.AppAll {
+		if r.Op == syntax.AppOut || r.Op == syntax.AppAll {
 			op = ">>"
 		}
 		// Every descriptor counts: a file the tree holds is authored content
-		out = append(out, write{route: redirLabel(r, op), paths: []word{r.file}, dir: seg.cwd})
+		out = append(out, write{route: terminal.RedirLabel(r, op), paths: []terminal.Word{r.File}, dir: seg.Cwd})
 	}
 	return out
 }
 
-func writesFile(r redirTarget) bool {
-	switch r.op {
+func writesFile(r terminal.RedirTarget) bool {
+	switch r.Op {
 	case syntax.RdrOut, syntax.AppOut, syntax.ClbOut, syntax.RdrAll, syntax.AppAll, syntax.RdrInOut:
 		return true
 	case syntax.DplOut:
 		// A digit target duplicates a descriptor; `>&file` opens a file.
-		t := r.file.text
+		t := r.File.Text
 		if t == "-" {
 			return false
 		}
@@ -117,9 +118,9 @@ func isDeviceFile(p string) bool {
 // fileWrites is the catalog of programs that mutate a file named on their own
 // argv. Each entry resolves the target rather than matching the program name and
 // stopping there, so the denial can say which path it stopped.
-func fileWrites(seg segment, name string, rest []word, roots []string) []write {
-	one := func(route string, paths ...word) []write {
-		return []write{{route: route, paths: paths, dir: seg.cwd}}
+func fileWrites(seg terminal.Segment, name string, rest []terminal.Word, roots []string) []write {
+	one := func(route string, paths ...terminal.Word) []write {
+		return []write{{route: route, paths: paths, dir: seg.Cwd}}
 	}
 	under := func(route, dir string) []write {
 		return []write{{route: route, dir: dir, whole: true}}
@@ -144,8 +145,8 @@ func fileWrites(seg segment, name string, rest []word, roots []string) []write {
 
 	case "dd":
 		for _, a := range rest {
-			if v, ok := strings.CutPrefix(a.text, "of="); ok {
-				return one("dd of=", word{text: v, static: a.static})
+			if v, ok := strings.CutPrefix(a.Text, "of="); ok {
+				return one("dd of=", terminal.Word{Text: v, Static: a.Static})
 			}
 		}
 
@@ -165,23 +166,23 @@ func fileWrites(seg segment, name string, rest []word, roots []string) []write {
 		// A symlink replaces the path it is created at, so the link is written.
 		flags, operands := scanArgs(rest, set.Of[string]("-t", "--target-directory"))
 		if v, ok := flags["-t"]; ok {
-			return under("ln -t", abs(seg.cwd, v.text))
+			return under("ln -t", terminal.Abs(seg.Cwd, v.Text))
 		}
 		if v, ok := flags["--target-directory"]; ok {
-			return under("ln --target-directory", abs(seg.cwd, v.text))
+			return under("ln --target-directory", terminal.Abs(seg.Cwd, v.Text))
 		}
 		switch len(operands) {
 		case 0:
 			return nil
 		case 1:
-			return one("ln", word{text: filepath.Base(operands[0].text), static: operands[0].static})
+			return one("ln", terminal.Word{Text: filepath.Base(operands[0].Text), Static: operands[0].Static})
 		case 2:
-			if inTreeSymlink(seg.cwd, flags, operands[0], operands[1], roots) {
+			if inTreeSymlink(seg.Cwd, flags, operands[0], operands[1], roots) {
 				return nil
 			}
 			return one("ln", operands[1])
 		default:
-			return under("ln", abs(seg.cwd, operands[len(operands)-1].text))
+			return under("ln", terminal.Abs(seg.Cwd, operands[len(operands)-1].Text))
 		}
 
 	case "patch":
@@ -193,11 +194,11 @@ func fileWrites(seg segment, name string, rest []word, roots []string) []write {
 		if v, ok := flags["--output"]; ok {
 			return one("patch --output", v)
 		}
-		dir := seg.cwd
+		dir := seg.Cwd
 		if v, ok := flags["-d"]; ok {
-			dir = abs(seg.cwd, v.text)
+			dir = terminal.Abs(seg.Cwd, v.Text)
 		} else if v, ok := flags["--directory"]; ok {
-			dir = abs(seg.cwd, v.text)
+			dir = terminal.Abs(seg.Cwd, v.Text)
 		}
 		return under("patch", dir)
 
@@ -206,9 +207,9 @@ func fileWrites(seg segment, name string, rest []word, roots []string) []write {
 
 	case "unzip":
 		flags, _ := scanArgs(rest, set.Of[string]("-d", "-x"))
-		dir := seg.cwd
+		dir := seg.Cwd
 		if v, ok := flags["-d"]; ok {
-			dir = abs(seg.cwd, v.text)
+			dir = terminal.Abs(seg.Cwd, v.Text)
 		}
 		return under("unzip", dir)
 
@@ -226,7 +227,7 @@ func fileWrites(seg segment, name string, rest []word, roots []string) []write {
 	case "base64", "openssl":
 		flags, _ := scanArgs(rest, set.Of[string]("-o", "--output", "-out"))
 		for _, f := range []string{"-o", "--output", "-out"} {
-			if v, ok := flags[f]; ok && v.text != "" {
+			if v, ok := flags[f]; ok && v.Text != "" {
 				return one(name+" "+f, v)
 			}
 		}
@@ -242,11 +243,11 @@ func fileWrites(seg segment, name string, rest []word, roots []string) []write {
 		if v, ok := flags["--output-document"]; ok {
 			return one("wget -O", v)
 		}
-		dir := seg.cwd
+		dir := seg.Cwd
 		if v, ok := flags["-P"]; ok {
-			dir = abs(seg.cwd, v.text)
+			dir = terminal.Abs(seg.Cwd, v.Text)
 		} else if v, ok := flags["--directory-prefix"]; ok {
-			dir = abs(seg.cwd, v.text)
+			dir = terminal.Abs(seg.Cwd, v.Text)
 		}
 		return under("wget", dir)
 

@@ -1,4 +1,4 @@
-// Package shellwalk holds the shell-reading vocabulary that no-work-loss and
+// Package terminal holds the shell-reading vocabulary that no-work-loss and
 // enhanced-auto-allow both need. What a word says, which program a spelling
 // names, and whether an invocation names a script of its own.
 //
@@ -7,7 +7,7 @@
 // What they must NOT keep separately is the answer to "which program does
 // this run". This is because a wrapper or a spelling either plugin misreads
 // is a rule the other still enforces.
-package shellwalk
+package terminal
 
 import (
 	"path/filepath"

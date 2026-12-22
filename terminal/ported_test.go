@@ -1,4 +1,4 @@
-package bashclean
+package terminal
 
 import _ "embed"
 

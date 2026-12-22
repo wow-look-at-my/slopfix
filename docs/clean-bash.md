@@ -13,8 +13,8 @@ And `toolchain_capture` for `go-toolchain` inside a substitution.
 - `git_rm_recycle` writes `git rm` as `git rm --cached` and then `recycler trash` on the same paths, inside each `-C` directory. A dry run passes through.
 - `tee` turns a trailing stdout redirect on the last statement into `| tee file`.
 - `toolchain_output` strips every pipe stage or stdout redirect from `go-toolchain`.
-- `docker_compose_restart` and `gh_wait_ci` come from the `<rewrite>` entries of `autoallow/rules.xml`. A new command rewrite goes there, with its examples. The refusal texts are the `<refusal>` entries of the same file. See [auto-allow](auto-allow.md).
-- A fixed head and tail of each file decide, not the extension. JSON Lines prints each matching record. A document prints `.path = value` for each matching leaf. An unknown flag or a non-JSON operand leaves the grep alone. `bashclean/grepjson.xml` holds the programs, their flags, the fixtures and the tests beside each entry.
+- `docker_compose_restart` and `gh_wait_ci` come from the `<rewrite>` entries of `terminal/rules.xml`. A new command rewrite goes there, with its examples. The refusal texts are the `<refusal>` entries of the same file.
+- A fixed head and tail of each file decide, not the extension. JSON Lines prints each matching record. A document prints `.path = value` for each matching leaf. An unknown flag or a non-JSON operand leaves the grep alone. `terminal/grepjson.xml` holds the programs, their flags, the fixtures and the tests beside each entry.
 - `sleep_cap` writes `sleep 3` for any sleep past `3` seconds or not literal.
 - `narration_remove` drops an `echo` or a `printf` of constant text that reaches the terminal from its list or chain. In a pipeline, or where its status decides a condition, it becomes `:`. A command whose only work is narration stays as written.
 - `noop_remove` drops a bare `true` or `:` from a list or chain that does real work. A no-op stays where nothing else runs, as a pipeline stage. Those stays are as the last statement of a nested list, and before a read of `$?`. A `false` stays, because it fails the list.

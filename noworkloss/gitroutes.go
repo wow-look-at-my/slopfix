@@ -6,6 +6,7 @@ import (
 	"github.com/wow-look-at-my/go-containers/set"
 	"os"
 	"strings"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // git is a legitimate thing for Bash to run, and most of it stays out of this
@@ -43,27 +44,27 @@ var plumbingVerbs = map[string]string{
 var gitValueOptions = set.Of[string]("-C", "-c", "--git-dir", "--work-tree",
 	"--namespace", "--exec-path", "--config-env")
 
-func gitWrites(seg segment, name string, rest []word) ([]write, bool) {
+func gitWrites(seg terminal.Segment, name string, rest []terminal.Word) ([]write, bool) {
 	if name != "git" {
 		return nil, false
 	}
-	dir := seg.cwd
-	relocated := seg.relocated
+	dir := seg.Cwd
+	relocated := seg.Relocated
 	verb := ""
-	var args []word
+	var args []terminal.Word
 	for i := 0; i < len(rest); i++ {
-		t := rest[i].text
+		t := rest[i].Text
 		if !strings.HasPrefix(t, "-") {
 			verb, args = t, rest[i+1:]
 			break
 		}
 		if t == "-C" && i+1 < len(rest) {
 			i++
-			if !rest[i].static {
+			if !rest[i].Static {
 				relocated = true
 				continue
 			}
-			dir = abs(dir, rest[i].text)
+			dir = terminal.Abs(dir, rest[i].Text)
 			continue
 		}
 		if t == "--git-dir" || t == "--work-tree" || strings.HasPrefix(t, "--git-dir=") || strings.HasPrefix(t, "--work-tree=") {
@@ -94,11 +95,11 @@ func gitWrites(seg segment, name string, rest []word) ([]write, bool) {
 // Getting this wrong in either direction costs. Denying `git checkout -b` breaks
 // the branch every session is required to create, and allowing `git checkout
 // master -- src/` hands over a whole directory of content with no tool call.
-func gitVerbWrites(verb string, args []word, dir string) bool {
+func gitVerbWrites(verb string, args []terminal.Word, dir string) bool {
 	flags, operands := scanArgs(args, set.Of[string]("-m", "--message", "-b", "-B", "-c", "-C", "--onto", "--strategy", "-s", "-X"))
 	dashDash := false
 	for _, a := range args {
-		if a.text == "--" {
+		if a.Text == "--" {
 			dashDash = true
 		}
 	}
@@ -143,12 +144,12 @@ func gitVerbWrites(verb string, args []word, dir string) bool {
 // namesExistingPath separates `git checkout master` from `git checkout src/`
 // by asking the filesystem rather than guessing from the spelling. A tag
 // called a release tag looks exactly like a path.
-func namesExistingPath(dir string, operands []word) bool {
+func namesExistingPath(dir string, operands []terminal.Word) bool {
 	for _, o := range operands {
-		if !o.static {
+		if !o.Static {
 			return true // unknowable, and unknowable denies
 		}
-		p := abs(dir, o.text)
+		p := terminal.Abs(dir, o.Text)
 		if p == "" {
 			return true
 		}

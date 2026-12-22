@@ -6,6 +6,7 @@ import (
 	"github.com/wow-look-at-my/go-containers/set"
 	"path/filepath"
 	"strings"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // What class of content a command can destroy: `reset --hard` and `clean -fd` spare opposite halves.
@@ -40,11 +41,11 @@ type gitCall struct {
 	verb     string
 	sub      string // leading operand, for verbs that dispatch on it
 	flags    map[string]bool
-	operands []word
+	operands []terminal.Word
 	dashDash bool
 	dir      string
 	static   bool
-	argv     []word
+	argv     []terminal.Word
 }
 
 func (g *gitCall) has(names ...string) bool {
@@ -59,14 +60,14 @@ func (g *gitCall) has(names ...string) bool {
 // parseGit walks git's global options to find the verb, applying -C and
 // --work-tree to the directory as it goes. Reports false when the text runs
 // out mid-option, which the caller treats as unparseable.
-func parseGit(argv []word, cwd string, gitEnv bool) (*gitCall, bool) {
+func parseGit(argv []terminal.Word, cwd string, gitEnv bool) (*gitCall, bool) {
 	g := &gitCall{flags: map[string]bool{}, dir: cwd, static: true}
 	if gitEnv {
-		g.dir = unknownDirText
+		g.dir = terminal.UnknownDir
 	}
 	i := 1
 	for ; i < len(argv); i++ {
-		t := argv[i].text
+		t := argv[i].Text
 		switch {
 		case t == "-C", t == "--work-tree":
 			if i+1 >= len(argv) {
@@ -75,17 +76,17 @@ func parseGit(argv []word, cwd string, gitEnv bool) (*gitCall, bool) {
 			g.dir = joinDir(g.dir, argv[i+1])
 			i++
 		case strings.HasPrefix(t, "--work-tree="):
-			g.dir = joinDir(g.dir, word{text: strings.TrimPrefix(t, "--work-tree="), static: argv[i].static})
+			g.dir = joinDir(g.dir, terminal.Word{Text: strings.TrimPrefix(t, "--work-tree="), Static: argv[i].Static})
 		case t == "--git-dir", t == "--namespace", t == "-c", t == "--exec-path":
 			if i+1 >= len(argv) {
 				return nil, false
 			}
 			if t == "--git-dir" {
-				g.dir = unknownDirText
+				g.dir = terminal.UnknownDir
 			}
 			i++
 		case strings.HasPrefix(t, "--git-dir="):
-			g.dir = unknownDirText
+			g.dir = terminal.UnknownDir
 		case strings.HasPrefix(t, "-"):
 			// Any other global option is a flag with no separate value.
 		default:
@@ -93,7 +94,7 @@ func parseGit(argv []word, cwd string, gitEnv bool) (*gitCall, bool) {
 			g.argv = argv
 			g.flags, g.operands, g.dashDash, g.static = splitArgs(argv[i+1:])
 			if len(g.operands) > 0 {
-				g.sub = g.operands[0].text
+				g.sub = g.operands[0].Text
 			}
 			return g, true
 		}
@@ -102,14 +103,14 @@ func parseGit(argv []word, cwd string, gitEnv bool) (*gitCall, bool) {
 }
 
 // splitArgs separates flags from operands.
-func splitArgs(rest []word) (flags map[string]bool, operands []word, dashDash, static bool) {
+func splitArgs(rest []terminal.Word) (flags map[string]bool, operands []terminal.Word, dashDash, static bool) {
 	flags = map[string]bool{}
 	static = true
 	for _, a := range rest {
-		if !a.static {
+		if !a.Static {
 			static = false
 		}
-		t := a.text
+		t := a.Text
 		switch {
 		case dashDash:
 			operands = append(operands, a)
@@ -133,27 +134,27 @@ func splitArgs(rest []word) (flags map[string]bool, operands []word, dashDash, s
 	return flags, operands, dashDash, static
 }
 
-func joinDir(cwd string, w word) string {
-	if !w.static || w.text == "" {
-		return unknownDirText
+func joinDir(cwd string, w terminal.Word) string {
+	if !w.Static || w.Text == "" {
+		return terminal.UnknownDir
 	}
-	if filepath.IsAbs(w.text) {
-		return filepath.Clean(w.text)
+	if filepath.IsAbs(w.Text) {
+		return filepath.Clean(w.Text)
 	}
-	if cwd == unknownDirText {
-		return unknownDirText
+	if cwd == terminal.UnknownDir {
+		return terminal.UnknownDir
 	}
-	return filepath.Clean(filepath.Join(cwd, w.text))
+	return filepath.Clean(filepath.Join(cwd, w.Text))
 }
 
 // classifyGit returns what this git invocation puts at risk, or nil. Only
 // destructive verbs are enumerated; the rest fall through to allow.
-func classifyGit(seg segment) *finding {
-	g, ok := parseGit(seg.argv, seg.cwd, seg.relocated)
+func classifyGit(seg terminal.Segment) *finding {
+	g, ok := parseGit(seg.Argv, seg.Cwd, seg.Relocated)
 	if !ok {
 		return nil
 	}
-	orig := shellJoin(seg.argv)
+	orig := shellJoin(seg.Argv)
 
 	switch g.verb {
 	case "reset":
@@ -245,7 +246,7 @@ func classifyGit(seg segment) *finding {
 		}
 		forced := g.has("-f", "--force")
 		for _, o := range g.operands {
-			if strings.HasPrefix(o.text, "+") && strings.Contains(o.text, ":") {
+			if strings.HasPrefix(o.Text, "+") && strings.Contains(o.Text, ":") {
 				forced = true
 			}
 		}
@@ -253,7 +254,7 @@ func classifyGit(seg segment) *finding {
 		for _, o := range g.operands {
 			// A refspec with nothing before the colon pushes nothing to dst,
 			// which deletes it.
-			if strings.HasPrefix(strings.TrimPrefix(o.text, "+"), ":") {
+			if strings.HasPrefix(strings.TrimPrefix(o.Text, "+"), ":") {
 				deleting = true
 			}
 		}
@@ -277,7 +278,7 @@ func classifyGit(seg segment) *finding {
 		}
 		return &finding{
 			label: "git push --force", dir: g.dir,
-			rewrite: shellJoin(replaceFlag(seg.argv, []string{"-f", "--force"}, "--force-with-lease")) +
+			rewrite: shellJoin(replaceFlag(seg.Argv, []string{"-f", "--force"}, "--force-with-lease")) +
 				"   # refuses if the remote moved since you last fetched",
 			reach: &reachCheck{kind: reachRef, remote: remote, dst: dst, src: src},
 		}
@@ -292,7 +293,7 @@ func classifyGit(seg segment) *finding {
 			return &finding{
 				label: "git branch -D " + name, dir: g.dir,
 				reach:   &reachCheck{kind: reachRef, ref: ref, ignore: []string{ref}},
-				rewrite: shellJoin(replaceFlag(seg.argv, []string{"-D", "-d", "--delete", "-f", "--force"}, "-d")) + "   # merged-only delete, or tag it first",
+				rewrite: shellJoin(replaceFlag(seg.Argv, []string{"-D", "-d", "--delete", "-f", "--force"}, "-d")) + "   # merged-only delete, or tag it first",
 			}
 		}
 		if g.has("-M") {
@@ -304,7 +305,7 @@ func classifyGit(seg segment) *finding {
 			return &finding{
 				label: "git branch -M " + name, dir: g.dir,
 				reach:   &reachCheck{kind: reachRef, ref: ref, ignore: []string{ref}},
-				rewrite: shellJoin(replaceFlag(seg.argv, []string{"-M"}, "-m")) + "   # refuses if the name is taken",
+				rewrite: shellJoin(replaceFlag(seg.Argv, []string{"-M"}, "-m")) + "   # refuses if the name is taken",
 			}
 		}
 		return nil
@@ -406,10 +407,10 @@ func classifyGit(seg segment) *finding {
 }
 
 // lastOperand returns the final statically-known operand.
-func lastOperand(operands []word) string {
+func lastOperand(operands []terminal.Word) string {
 	for i := len(operands) - 1; i >= 0; i-- {
-		if operands[i].static && operands[i].text != "" {
-			return operands[i].text
+		if operands[i].Static && operands[i].Text != "" {
+			return operands[i].Text
 		}
 	}
 	return ""
@@ -417,17 +418,17 @@ func lastOperand(operands []word) string {
 
 // replaceFlag swaps the earliest destructive flag it finds for a safe flag and
 // drops the rest, so the suggested command is the user's own command.
-func replaceFlag(argv []word, remove []string, add string) []word {
+func replaceFlag(argv []terminal.Word, remove []string, add string) []terminal.Word {
 	drop := set.New[string]()
 	for _, r := range remove {
 		drop.Add(r)
 	}
-	out := make([]word, 0, len(argv)+1)
+	out := make([]terminal.Word, 0, len(argv)+1)
 	added := false
 	for _, a := range argv {
-		if drop.Contains(a.text) {
+		if drop.Contains(a.Text) {
 			if !added {
-				out = append(out, word{text: add, static: true})
+				out = append(out, terminal.Word{Text: add, Static: true})
 				added = true
 			}
 			continue
@@ -435,16 +436,16 @@ func replaceFlag(argv []word, remove []string, add string) []word {
 		out = append(out, a)
 	}
 	if !added {
-		out = append(out, word{text: add, static: true})
+		out = append(out, terminal.Word{Text: add, Static: true})
 	}
 	return out
 }
 
 // shellJoin renders argv back into something copy-pasteable.
-func shellJoin(argv []word) string {
+func shellJoin(argv []terminal.Word) string {
 	parts := make([]string, 0, len(argv))
 	for _, a := range argv {
-		parts = append(parts, shellQuote(a.text))
+		parts = append(parts, shellQuote(a.Text))
 	}
 	return strings.Join(parts, " ")
 }

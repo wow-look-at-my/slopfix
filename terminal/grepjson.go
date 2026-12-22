@@ -9,7 +9,7 @@
 //
 // A grep with a flag outside grepjson.xml, a pattern that is not literal, or
 // an operand that is not JSON stays as written.
-package bashclean
+package terminal
 
 import (
 	"fmt"

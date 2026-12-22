@@ -227,7 +227,7 @@ These are hook guards. `check --message` also runs `ask/prose-decision`, and `re
 
 ## xml tables: case and validation
 
-Every embedded XML table matches without regard to case unless the root or an entry says `case="sensitive"`. The nearest `case` on the way up from an entry decides, and `case="insensitive"` turns it back off. A rewrite takes the opening case of the text it replaces. `autoallow` and `grepjson` name shell words, flags and paths, so their schemas require a root that says `case="sensitive"`.
+Every embedded XML table matches without regard to case unless the root or an entry says `case="sensitive"`. The nearest `case` on the way up from an entry decides, and `case="insensitive"` turns it back off. A rewrite takes the opening case of the text it replaces. `terminal/rules.xml` and `grepjson.xml` name shell words, flags and paths, so their schemas require a root that says `case="sensitive"`.
 
 The XSD beside each table owns its shape: elements, attributes, enumerations and non-blank required values. `wow-look-at-my/xml-validator` validates each file against it. The `xmlcheck` package runs that validation and then the semantic checks, and it holds no structural checker of its own. The embedded files are checked at package init, and a test loads every file through the same spec. A defect names its file and line.
 

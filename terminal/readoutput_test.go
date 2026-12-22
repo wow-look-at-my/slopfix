@@ -1,4 +1,4 @@
-package bashclean
+package terminal
 
 import (
 	"encoding/json"

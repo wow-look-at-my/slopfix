@@ -1,6 +1,6 @@
 <?xml version="1.1" encoding="UTF-8"?>
 <!--
-  The command permission format: what autoallow reads to answer a PreToolUse
+  The command permission format: what the terminal package reads to answer a PreToolUse
   call about a Bash command.
 
   A <rule> matches the command as written, or the resolved process name when

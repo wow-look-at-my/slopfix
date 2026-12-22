@@ -7,7 +7,7 @@
 //
 // The anchor is the last top-level statement, descending the right branch of
 // its && / || chain, which is a leaf under left association.
-package bashclean
+package terminal
 
 import (
 	"regexp"

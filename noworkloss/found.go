@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // foundState is what the guard keeps for a session: every repository the
@@ -99,22 +100,22 @@ type foundTrigger struct {
 // work it sets aside.
 func foundCommand(command, cwd string) (touched []string, trig foundTrigger) {
 	touched = []string{cwd}
-	segs, _, ok := parseSegments(command, cwd)
+	segs, _, ok := terminal.ParseSegments(command, cwd)
 	if !ok {
 		return touched, trig
 	}
 	trig.exclude = map[string]string{}
 	trig.embedded = map[string][]string{}
 	for _, seg := range segs {
-		argv := stripWrappers(seg.argv)
+		argv := terminal.StripWrappers(seg.Argv)
 		if len(argv) == 0 {
 			continue
 		}
-		touched = append(touched, seg.cwd)
-		name := commandName(argv[0].text)
+		touched = append(touched, seg.Cwd)
+		name := terminal.CommandName(argv[0].Text)
 		for _, a := range argv[1:] {
-			if a.static && !strings.HasPrefix(a.text, "-") {
-				if p := joinDir(seg.cwd, a); p != unknownDirText {
+			if a.Static && !strings.HasPrefix(a.Text, "-") {
+				if p := joinDir(seg.Cwd, a); p != terminal.UnknownDir {
 					if _, err := os.Stat(p); err == nil {
 						touched = append(touched, p)
 					}
@@ -125,16 +126,16 @@ func foundCommand(command, cwd string) (touched []string, trig foundTrigger) {
 		case "git":
 			gitTrigger(argv, seg, &trig, &touched)
 		case "cp", "rsync", "ditto":
-			copyTrigger(name, argv, seg.cwd, &trig)
+			copyTrigger(name, argv, seg.Cwd, &trig)
 		}
 	}
 	return touched, trig
 }
 
 // gitTrigger reads one git call for the work it sets aside.
-func gitTrigger(argv []word, seg segment, trig *foundTrigger, touched *[]string) {
-	g, ok := parseGit(argv, seg.cwd, seg.relocated)
-	if !ok || g.dir == unknownDirText {
+func gitTrigger(argv []terminal.Word, seg terminal.Segment, trig *foundTrigger, touched *[]string) {
+	g, ok := parseGit(argv, seg.Cwd, seg.Relocated)
+	if !ok || g.dir == terminal.UnknownDir {
 		return
 	}
 	*touched = append(*touched, g.dir)
@@ -163,13 +164,13 @@ func gitTrigger(argv []word, seg segment, trig *foundTrigger, touched *[]string)
 			return
 		}
 		src := g.operands[0]
-		if src.static {
-			if p := joinDir(seg.cwd, src); p != unknownDirText {
+		if src.Static {
+			if p := joinDir(seg.Cwd, src); p != terminal.UnknownDir {
 				if r := foundRoot(p); r != "" && sameDir(r, p) {
 					trig.roots = append(trig.roots, r)
 				}
 			}
-			trig.roots = append(trig.roots, cloneOfRemote(src.text)...)
+			trig.roots = append(trig.roots, cloneOfRemote(src.Text)...)
 		}
 	case "add":
 		if root == "" {
@@ -180,7 +181,7 @@ func gitTrigger(argv []word, seg segment, trig *foundTrigger, touched *[]string)
 				trig.embedded[root] = append(trig.embedded[root], nested)
 				for _, op := range g.operands {
 					if sameDir(joinDir(g.dir, op), filepath.Join(root, nested)) {
-						trig.dropOperands = append(trig.dropOperands, op.text)
+						trig.dropOperands = append(trig.dropOperands, op.Text)
 					}
 				}
 			}
@@ -189,10 +190,10 @@ func gitTrigger(argv []word, seg segment, trig *foundTrigger, touched *[]string)
 }
 
 // worktreePath answers the path operand of `git worktree add`.
-func worktreePath(argv []word) string {
+func worktreePath(argv []terminal.Word) string {
 	at := -1
 	for i, a := range argv {
-		if a.text == "worktree" && i+1 < len(argv) && argv[i+1].text == "add" {
+		if a.Text == "worktree" && i+1 < len(argv) && argv[i+1].Text == "add" {
 			at = i + 2
 			break
 		}
@@ -201,13 +202,13 @@ func worktreePath(argv []word) string {
 		return ""
 	}
 	for i := at; i < len(argv); i++ {
-		t := argv[i].text
+		t := argv[i].Text
 		switch {
 		case t == "-b" || t == "-B" || t == "--reason":
 			i++
 		case strings.HasPrefix(t, "-"):
 		default:
-			if !argv[i].static {
+			if !argv[i].Static {
 				return ""
 			}
 			return t
@@ -232,17 +233,17 @@ func insidePattern(root, path string) string {
 }
 
 // copyTrigger reads a copy of a recorded repository's directory.
-func copyTrigger(name string, argv []word, cwd string, trig *foundTrigger) {
-	var operands []word
+func copyTrigger(name string, argv []terminal.Word, cwd string, trig *foundTrigger) {
+	var operands []terminal.Word
 	recursive := name != "cp"
 	for _, a := range argv[1:] {
-		if strings.HasPrefix(a.text, "-") && !strings.HasPrefix(a.text, "--") && strings.ContainsAny(a.text[1:], "rRa") {
+		if strings.HasPrefix(a.Text, "-") && !strings.HasPrefix(a.Text, "--") && strings.ContainsAny(a.Text[1:], "rRa") {
 			recursive = true
 		}
-		if a.text == "--recursive" || a.text == "--archive" {
+		if a.Text == "--recursive" || a.Text == "--archive" {
 			recursive = true
 		}
-		if !strings.HasPrefix(a.text, "-") {
+		if !strings.HasPrefix(a.Text, "-") {
 			operands = append(operands, a)
 		}
 	}
@@ -250,10 +251,10 @@ func copyTrigger(name string, argv []word, cwd string, trig *foundTrigger) {
 		return
 	}
 	for _, src := range operands[:len(operands)-1] {
-		if !src.static {
+		if !src.Static {
 			continue
 		}
-		p := joinDir(cwd, word{text: strings.TrimSuffix(src.text, "/"), static: true})
+		p := joinDir(cwd, terminal.Word{Text: strings.TrimSuffix(src.Text, "/"), Static: true})
 		if r := foundRoot(p); r != "" && sameDir(r, p) {
 			trig.roots = append(trig.roots, r)
 		}
@@ -340,11 +341,11 @@ func addRecords(g *gitCall, root, nested string) bool {
 	}
 	target := filepath.Join(root, nested)
 	for _, op := range g.operands {
-		if !op.static {
+		if !op.Static {
 			continue
 		}
 		p := joinDir(g.dir, op)
-		if p == unknownDirText {
+		if p == terminal.UnknownDir {
 			continue
 		}
 		rel, err := filepath.Rel(p, target)

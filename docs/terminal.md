@@ -1,6 +1,6 @@
 # auto-allow
 
-`auto-allow` approves read-only work and refuses a program this environment does not run. The table is `autoallow/rules.xml`, embedded and checked by `rules.xsd`. MCP trust is per SERVER, not per tool-name pattern.
+The `auto-allow` guard approves read-only work and refuses a program this environment does not run. The table is `terminal/rules.xml`, embedded and checked by `rules.xsd`. MCP trust is per SERVER, not per tool-name pattern.
 
 A rule with `wholeCommand="true"` refuses only a command that runs nothing else. A list that holds real work is never refused for a no-op inside it, because clean-bash repairs that list. A `while` loop on a bare `true` or `:` waits like `until`, and the `until` rule refuses it.
 
@@ -20,7 +20,7 @@ Without `send_later`, use the `/loop` skill. Watch a pull request with `mcp__git
 
 ## The table as a library
 
-`autoallow.Allowed(argv)` judges one simple command against the shipped table, and `autoallow.AllowedMCP(server, tool)` judges one MCP tool. A program with a permission chain of its own calls them, so it allows exactly what these sessions allow. `simple-llm-harness` does. A deny or ask rule that matches makes `Allowed` false, and so does a process rule that names the program. A `wholeCommand` rule judges a whole command line, so `Allowed` leaves it out.
+`terminal.Allowed(argv)` judges one simple command against the shipped table, and `terminal.AllowedMCP(server, tool)` judges one MCP tool. A program with a permission chain of its own calls them, so it allows exactly what these sessions allow. `simple-llm-harness` does. A deny or ask rule that matches makes `Allowed` false, and so does a process rule that names the program. A `wholeCommand` rule judges a whole command line, so `Allowed` leaves it out.
 
 ## Rewrites
 

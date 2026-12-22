@@ -1,6 +1,6 @@
 // Result is the parsed cleanup decision.
 
-package bashclean
+package terminal
 
 import (
 	"fmt"
@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wow-look-at-my/slopfix/autoallow"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -109,8 +108,8 @@ func onePass(apply func(string, func(*syntax.File)), j *grepJSON) {
 	apply("devnull", scrubDevnull)
 	apply("grep_json", j.apply)
 	apply("toolchain_output", undivertToolchain)
-	for _, rule := range autoallow.RewriteRules() {
-		apply(rule, func(f *syntax.File) { autoallow.RewriteAll(f, rule) })
+	for _, rule := range RewriteRules() {
+		apply(rule, func(f *syntax.File) { RewriteAll(f, rule) })
 	}
 	apply("git_cd", rewriteGitC)
 	apply("git_rm_recycle", rewriteGitRM)

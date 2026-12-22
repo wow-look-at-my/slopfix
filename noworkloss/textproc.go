@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // sed and awk are the filters that can write a file without being told to on
@@ -14,24 +15,24 @@ import (
 // comparison writes nothing) from a writer, so neither is denied for its name
 // alone.
 
-func awkWrites(seg segment, rest []word) []write {
+func awkWrites(seg terminal.Segment, rest []terminal.Word) []write {
 	valueFlags := set.Of[string]("-v", "--assign", "-f", "--file", "-F", "--field-separator", "-i", "--include")
 	flags, operands := scanArgs(rest, valueFlags)
 
 	// gawk spells in-place editing as loading its inplace library, `-i inplace`,
 	inPlace := false
 	for _, f := range []string{"-i", "--include"} {
-		if v, ok := flags[f]; ok && v.text == "inplace" {
+		if v, ok := flags[f]; ok && v.Text == "inplace" {
 			inPlace = true
 		}
 	}
 	for _, a := range rest {
-		if a.text == "--in-place" {
+		if a.Text == "--in-place" {
 			inPlace = true
 		}
 	}
 
-	var program word
+	var program terminal.Word
 	files := operands
 	progFromFile := false
 	for _, f := range []string{"-f", "--file"} {
@@ -46,22 +47,22 @@ func awkWrites(seg segment, rest []word) []write {
 	var out []write
 	switch {
 	case inPlace && len(files) > 0:
-		out = append(out, write{route: "awk -i inplace", paths: files, dir: seg.cwd})
+		out = append(out, write{route: "awk -i inplace", paths: files, dir: seg.Cwd})
 	case inPlace:
 		out = append(out, write{route: "awk -i inplace", opaque: "an in-place awk whose files are supplied at runtime rather than named in the command"})
 	}
-	if progFromFile || program.text == "" {
+	if progFromFile || program.Text == "" {
 		return out
 	}
-	if !program.static {
+	if !program.Static {
 		return append(out, write{route: "awk", opaque: "an awk program assembled from an expansion, whose redirects cannot be resolved"})
 	}
-	targets, unresolvable := awkRedirectTargets(program.text)
+	targets, unresolvable := awkRedirectTargets(program.Text)
 	if unresolvable {
 		out = append(out, write{route: "awk", opaque: "an awk program whose print redirect names a file this hook cannot resolve"})
 	}
 	for _, t := range targets {
-		out = append(out, write{route: "awk print >", paths: []word{{text: t, static: true}}, dir: seg.cwd})
+		out = append(out, write{route: "awk print >", paths: []terminal.Word{{Text: t, Static: true}}, dir: seg.Cwd})
 	}
 	return out
 }

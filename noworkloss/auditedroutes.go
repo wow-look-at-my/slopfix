@@ -7,22 +7,23 @@ import (
 	"strings"
 
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // Routes found by reading the commands this environment's own permission rules
 // already allow, rather than by listing writers from memory. Each was reachable
 // with a rule that says "allowed" and no rule that says what it writes.
 
-func auditedWrites(seg segment, name string, rest []word) ([]write, bool) {
-	one := func(route string, paths ...word) ([]write, bool) {
-		return []write{{route: route, paths: paths, dir: seg.cwd}}, true
+func auditedWrites(seg terminal.Segment, name string, rest []terminal.Word) ([]write, bool) {
+	one := func(route string, paths ...terminal.Word) ([]write, bool) {
+		return []write{{route: route, paths: paths, dir: seg.Cwd}}, true
 	}
 
 	switch name {
 	case "sort":
 		flags, _ := scanArgs(rest, set.Of[string]("-o", "--output", "-k", "-t", "-S", "-T"))
 		for _, f := range []string{"-o", "--output"} {
-			if v, ok := flags[f]; ok && v.text != "" {
+			if v, ok := flags[f]; ok && v.Text != "" {
 				return one("sort "+f, v)
 			}
 		}
@@ -31,9 +32,9 @@ func auditedWrites(seg segment, name string, rest []word) ([]write, bool) {
 	case "split", "csplit":
 		// Output lands beside the prefix, or in the working directory when there
 		_, operands := scanArgs(rest, set.Of[string]("-b", "-l", "-n", "-a", "-C", "--suffix-length", "--additional-suffix"))
-		dir := seg.cwd
+		dir := seg.Cwd
 		if len(operands) > 1 {
-			dir = abs(seg.cwd, filepath.Dir(operands[len(operands)-1].text))
+			dir = terminal.Abs(seg.Cwd, filepath.Dir(operands[len(operands)-1].Text))
 		}
 		return []write{{route: name, dir: dir, whole: true}}, true
 
@@ -60,11 +61,11 @@ func auditedWrites(seg segment, name string, rest []word) ([]write, bool) {
 	case "docker", "podman":
 		// `docker cp container:/path./local` puts a container's bytes in the tree.
 		_, operands := scanArgs(rest, noFlags)
-		if len(operands) < 3 || operands[0].text != "cp" {
+		if len(operands) < 3 || operands[0].Text != "cp" {
 			return nil, true
 		}
 		dst := operands[len(operands)-1]
-		if isRemoteSpec(dst.text) {
+		if isRemoteSpec(dst.Text) {
 			return nil, true // the destination is inside the container
 		}
 		return one("docker cp", dst)

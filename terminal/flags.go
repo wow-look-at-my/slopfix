@@ -1,6 +1,6 @@
 // flags.go holds the flag tests a rule's allowed, required and denied lists use.
 
-package autoallow
+package terminal
 
 import "strings"
 

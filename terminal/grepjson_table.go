@@ -1,6 +1,6 @@
 // The grep programs and their flags come from grepjson.xml. A flag outside its
 // set stops the rewrite.
-package bashclean
+package terminal
 
 import (
 	_ "embed"

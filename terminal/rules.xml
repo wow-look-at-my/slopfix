@@ -60,7 +60,7 @@
 	<test cmd="PYTHONPATH=/x python3 script.py" expect="deny"/>
 	<test cmd="sudo -E python3 script.py" expect="deny"/>
 	<test cmd="uv run python script.py" expect="deny"/>
-	<!-- A wrapper's VALUE stood where the program should be until shellwalk was shared: these resolved to `10` and `5`, not python. -->
+	<!-- A wrapper's VALUE stood where the program should be once: these resolved to `10` and `5`, not python. -->
 	<test cmd="nice -n 10 python3 script.py" expect="deny"/>
 	<test cmd="timeout 5 python3 script.py" expect="deny"/>
 	<test cmd="timeout -k 1 5 python3 script.py" expect="deny"/>
@@ -306,7 +306,7 @@
 	<!-- `command -v` is the portable spelling of which, and the one a script
 	     writes. Without it a lookup chain fell through to the permission engine,
 	     which denies with nobody there to ask. Bare `command` RUNS its argument,
-	     so only the lookup flags allow; shellwalk already unwraps the rest. -->
+	     so only the lookup flags allow; the wrapper walk already unwraps the rest. -->
 	<rule name="command">
 		<test cmd="command -v jq" expect="allow"/>
 		<test cmd="command -v go-toolchain; command -v go; cat go.mod; cat justfile" expect="allow"/>

@@ -1,12 +1,11 @@
 // A rule names the command a statement RUNS, never the argv spelling, which cannot be enumerated.
 
-package autoallow
+package terminal
 
 import (
 	"strings"
 
 	"github.com/wow-look-at-my/go-containers/set"
-	"github.com/wow-look-at-my/slopfix/shellwalk"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -70,9 +69,9 @@ func noopCall(s *syntax.Stmt, c *syntax.CallExpr, rules []CommandRule) (*Command
 	if len(c.Args) == 0 {
 		return nil, true
 	}
-	name, _ := shellwalk.ResolveProgram(shellwalk.Words(c.Args))
+	name, _ := ResolveProgram(Words(c.Args))
 	for i := range rules {
-		if shellwalk.MatchesProgram(name, rules[i].Name) {
+		if MatchesProgram(name, rules[i].Name) {
 			return &rules[i], false
 		}
 	}
@@ -89,7 +88,7 @@ func loopsForever(w *syntax.WhileClause) bool {
 	if !ok || len(c.Args) != 1 {
 		return false
 	}
-	name, _ := shellwalk.ResolveProgram(shellwalk.Words(c.Args))
+	name, _ := ResolveProgram(Words(c.Args))
 	return name == "true" || name == ":"
 }
 
@@ -120,10 +119,10 @@ func matchKeyword(file *syntax.File, rules []CommandRule) (string, string) {
 
 // isInlineScript reports whether an invocation hands the interpreter a script
 // rather than a file. fedByStdin carries what the argument list cannot show.
-func isInlineScript(d CommandRule, args []shellwalk.Word, fedByStdin bool) bool {
+func isInlineScript(d CommandRule, args []Word, fedByStdin bool) bool {
 	for i, a := range args {
 		arg := a.Text
-		if shellwalk.StdinMarkers.Contains(arg) {
+		if StdinMarkers.Contains(arg) {
 			return true
 		}
 		for _, f := range d.EvalFlags {
@@ -145,7 +144,7 @@ func isInlineScript(d CommandRule, args []shellwalk.Word, fedByStdin bool) bool 
 		}
 	}
 	// A named script makes stdin its input, not the program.
-	return fedByStdin && !shellwalk.NamesAScript(args)
+	return fedByStdin && !NamesAScript(args)
 }
 
 // matchCommandRule walks EVERY statement, including the substitutions,
@@ -194,7 +193,7 @@ func matchCommandRule(command string, denies []CommandRule) (string, string) {
 		if !ok {
 			return true
 		}
-		name, args := shellwalk.ResolveProgram(shellwalk.Words(call.Args))
+		name, args := ResolveProgram(Words(call.Args))
 		if name == "" {
 			return true
 		}
@@ -206,7 +205,7 @@ func matchCommandRule(command string, denies []CommandRule) (string, string) {
 			}
 		}
 		for _, d := range denies {
-			if d.WholeOnly || !shellwalk.MatchesProgram(name, d.Name) {
+			if d.WholeOnly || !MatchesProgram(name, d.Name) {
 				continue
 			}
 			if d.InlineOnly && !isInlineScript(d, args, fedByStdin) {

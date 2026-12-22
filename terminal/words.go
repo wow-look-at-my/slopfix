@@ -1,11 +1,10 @@
 // words.go holds the words code.
 
-package bashclean
+package terminal
 
 import (
 	"strings"
 
-	"github.com/wow-look-at-my/slopfix/shellwalk"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -45,10 +44,10 @@ func effectiveCommand(c *syntax.CallExpr) (effCmd, bool) {
 	if c == nil || len(c.Args) == 0 {
 		return effCmd{}, false
 	}
-	argv := shellwalk.Words(c.Args)
-	eff := shellwalk.StripWrappers(argv)
+	argv := Words(c.Args)
+	eff := StripWrappers(argv)
 	if len(eff) == 0 || !eff[0].Static || eff[0].Text == "" {
 		return effCmd{}, false
 	}
-	return effCmd{shellwalk.CommandName(eff[0].Text), len(argv) - len(eff)}, true
+	return effCmd{CommandName(eff[0].Text), len(argv) - len(eff)}, true
 }

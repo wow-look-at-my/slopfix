@@ -8,42 +8,43 @@ import (
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // classifyFS covers the destruction that never mentions git, scoped to the
 // paths it names.
-func classifyFS(seg segment) []*finding {
+func classifyFS(seg terminal.Segment) []*finding {
 	var out []*finding
 
-	for _, r := range seg.redirs {
+	for _, r := range seg.Redirs {
 		if !truncating(r) {
 			continue
 		}
 		// A redirect this half objects to empties a file holding content no git
 		// object has. A device has nothing to lose, and a descriptor other
-		if isDeviceFile(r.file.text) || !touchesStdout(r) {
+		if isDeviceFile(r.File.Text) || !terminal.TouchesStdout(r) {
 			continue
 		}
 		out = append(out, &finding{
-			label: redirLabel(r, ">"), haz: hazTracked | hazUntracked, dir: seg.cwd,
-			paths: []word{r.file},
+			label: terminal.RedirLabel(r, ">"), haz: hazTracked | hazUntracked, dir: seg.Cwd,
+			paths: []terminal.Word{r.File},
 			// Not `>> file`: appending is still a write outside the edit tools,
 			rewrite: "commit the file first, then change it with Edit",
 		})
 	}
 
-	if len(seg.argv) == 0 {
+	if len(seg.Argv) == 0 {
 		return out
 	}
-	flags, operands := splitPlain(seg.argv[1:])
+	flags, operands := splitPlain(seg.Argv[1:])
 
-	switch commandName(seg.argv[0].text) {
+	switch terminal.CommandName(seg.Argv[0].Text) {
 	case "rm":
 		if len(operands) == 0 {
 			return out
 		}
 		out = append(out, &finding{
-			label: "rm", haz: hazTracked | hazUntracked, dir: seg.cwd,
+			label: "rm", haz: hazTracked | hazUntracked, dir: seg.Cwd,
 			paths:   operands,
 			rewrite: "git stash push -u -- " + shellJoin(operands) + "   # or commit them first",
 		})
@@ -56,31 +57,31 @@ func classifyFS(seg segment) []*finding {
 		}
 		dst := operands[len(operands)-1]
 		srcs := operands[:len(operands)-1]
-		targets := []word{dst}
-		if len(srcs) > 1 || isDir(seg.cwd, dst) {
+		targets := []terminal.Word{dst}
+		if len(srcs) > 1 || isDir(seg.Cwd, dst) {
 			targets = nil
 			for _, s := range srcs {
-				targets = append(targets, word{
-					text:   filepath.Join(dst.text, filepath.Base(s.text)),
-					static: dst.static && s.static,
+				targets = append(targets, terminal.Word{
+					Text:   filepath.Join(dst.Text, filepath.Base(s.Text)),
+					Static: dst.Static && s.Static,
 				})
 			}
 		}
 		out = append(out, &finding{
-			label: "mv", haz: hazTracked | hazUntracked, dir: seg.cwd,
+			label: "mv", haz: hazTracked | hazUntracked, dir: seg.Cwd,
 			paths:   targets,
-			rewrite: "git stash push -u -- " + shellJoin(targets) + " && " + shellJoin(seg.argv),
+			rewrite: "git stash push -u -- " + shellJoin(targets) + " && " + shellJoin(seg.Argv),
 		})
 
 	case "ln":
 		// A forced link replaces the file at its path.
-		if !flags["-f"] && !flags["--force"] || len(operands) != 2 || isDir(seg.cwd, operands[1]) {
+		if !flags["-f"] && !flags["--force"] || len(operands) != 2 || isDir(seg.Cwd, operands[1]) {
 			return out
 		}
 		out = append(out, &finding{
-			label: "ln -f", haz: hazTracked | hazUntracked, dir: seg.cwd,
+			label: "ln -f", haz: hazTracked | hazUntracked, dir: seg.Cwd,
 			paths:   operands[1:],
-			rewrite: "git stash push -u -- " + shellJoin(operands[1:]) + " && " + shellJoin(seg.argv),
+			rewrite: "git stash push -u -- " + shellJoin(operands[1:]) + " && " + shellJoin(seg.Argv),
 		})
 
 	case "tee":
@@ -89,18 +90,18 @@ func classifyFS(seg segment) []*finding {
 			return out
 		}
 		out = append(out, &finding{
-			label: "tee", haz: hazTracked | hazUntracked, dir: seg.cwd,
+			label: "tee", haz: hazTracked | hazUntracked, dir: seg.Cwd,
 			paths: operands,
 			// `tee -a` is not offered as the way out: an append into a tracked file is refused by the provenance half anyway.
 			rewrite: "commit the file first, then change it with Edit",
 		})
 
 	case "truncate":
-		if !zeroSize(seg.argv) || len(operands) == 0 {
+		if !zeroSize(seg.Argv) || len(operands) == 0 {
 			return out
 		}
 		out = append(out, &finding{
-			label: "truncate -s 0", haz: hazTracked | hazUntracked, dir: seg.cwd,
+			label: "truncate -s 0", haz: hazTracked | hazUntracked, dir: seg.Cwd,
 			paths:   operands,
 			rewrite: "git stash push -u -- " + shellJoin(operands),
 		})
@@ -108,13 +109,13 @@ func classifyFS(seg segment) []*finding {
 	return out
 }
 
-func truncating(r redirTarget) bool {
-	switch r.op {
+func truncating(r terminal.RedirTarget) bool {
+	switch r.Op {
 	case syntax.RdrOut, syntax.ClbOut, syntax.RdrAll:
 		return true
 	case syntax.DplOut:
 		// A digit target duplicates a descriptor; `>&file` truncates a file.
-		t := r.file.text
+		t := r.File.Text
 		if t == "-" {
 			return false
 		}
@@ -130,12 +131,12 @@ func truncating(r redirTarget) bool {
 
 // splitPlain is the non-git flag split: same short-flag bundling, no
 // subcommand notion.
-func splitPlain(rest []word) (map[string]bool, []word) {
+func splitPlain(rest []terminal.Word) (map[string]bool, []terminal.Word) {
 	flags := map[string]bool{}
-	var operands []word
+	var operands []terminal.Word
 	dashDash := false
 	for _, a := range rest {
-		t := a.text
+		t := a.Text
 		switch {
 		case dashDash:
 			operands = append(operands, a)
@@ -161,11 +162,11 @@ func splitPlain(rest []word) (map[string]bool, []word) {
 
 // zeroSize reports a truncate that empties the file, in every spelling of the
 // size flag: separate, attached, or long with an equals sign.
-func zeroSize(argv []word) bool {
+func zeroSize(argv []terminal.Word) bool {
 	for i, a := range argv {
-		t := a.text
+		t := a.Text
 		if t == "-s" || t == "--size" {
-			return i+1 < len(argv) && isZero(argv[i+1].text)
+			return i+1 < len(argv) && isZero(argv[i+1].Text)
 		}
 		if v, ok := strings.CutPrefix(t, "--size="); ok {
 			return isZero(v)
@@ -179,11 +180,11 @@ func zeroSize(argv []word) bool {
 
 func isZero(s string) bool { return s == "0" }
 
-func isDir(cwd string, w word) bool {
-	if !w.static || cwd == unknownDirText {
+func isDir(cwd string, w terminal.Word) bool {
+	if !w.Static || cwd == terminal.UnknownDir {
 		return false
 	}
-	p := w.text
+	p := w.Text
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(cwd, p)
 	}

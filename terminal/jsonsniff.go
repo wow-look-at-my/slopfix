@@ -1,6 +1,6 @@
 // jsonKind says how a file holds JSON.
 
-package bashclean
+package terminal
 
 import (
 	"bytes"

@@ -9,7 +9,7 @@
 // goes only where an EARLIER entry in the same list already sent stdout to
 // /dev/null. The reversed spelling, which sends stderr to the terminal, is left
 // alone. Each predicate below names the shape it matches.
-package bashclean
+package terminal
 
 import "mvdan.cc/sh/v3/syntax"
 

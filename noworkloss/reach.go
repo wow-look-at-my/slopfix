@@ -5,6 +5,7 @@ package noworkloss
 import (
 	"strconv"
 	"strings"
+	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // These checks ask whether the commits survive somewhere else, so a ref-destroying command denies only when they do not.
@@ -177,12 +178,12 @@ func trimTo(list []string, n int) []string {
 
 // parsePushSpec pulls the remote and refspec out of a push argv. An empty
 // field means "resolve it from the repository at decision time".
-func parsePushSpec(operands []word) (remote, dst, src string) {
-	if len(operands) > 0 && operands[0].static {
-		remote = operands[0].text
+func parsePushSpec(operands []terminal.Word) (remote, dst, src string) {
+	if len(operands) > 0 && operands[0].Static {
+		remote = operands[0].Text
 	}
-	if len(operands) > 1 && operands[1].static {
-		spec := strings.TrimPrefix(operands[1].text, "+")
+	if len(operands) > 1 && operands[1].Static {
+		spec := strings.TrimPrefix(operands[1].Text, "+")
 		if from, to, ok := strings.Cut(spec, ":"); ok {
 			src, dst = from, to
 		} else {
