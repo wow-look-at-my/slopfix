@@ -58,9 +58,9 @@ type xmlCommand struct {
 	// The resolved process name: basename, wrappers stripped, version ignored.
 	Command string `xml:"command,attr,omitempty"`
 	// Narrows Process to an invocation handed a script, sparing `node file.js`.
-	InlineScript    bool   `xml:"inlineScript,attr,omitempty"`
-	WholeCommand    bool   `xml:"wholeCommand,attr,omitempty"`
-	Message         string `xml:"message,attr,omitempty"`
+	InlineScript bool   `xml:"inlineScript,attr,omitempty"`
+	WholeCommand bool   `xml:"wholeCommand,attr,omitempty"`
+	Message      string `xml:"message,attr,omitempty"`
 
 	AllowedFlagsAttr   string          `xml:"allowedFlags,attr,omitempty"`
 	DenyWithMessage    string          `xml:"denyWithMessage,attr,omitempty"`

@@ -17,7 +17,6 @@ import (
 // FILE is followed when it is shell (see segment.go) and judged by where it
 // lives when it is not.
 
-
 func interpreterWrites(seg terminal.Segment, name string, rest []terminal.Word, roots []string) ([]write, bool) {
 	name = stripVersion(name)
 	p, _ := terminal.ProgramNamed(name)
@@ -140,4 +139,3 @@ func stripVersion(name string) string {
 	}
 	return strings.ToLower(trimmed)
 }
-

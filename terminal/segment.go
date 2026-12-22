@@ -44,7 +44,6 @@ type Segment struct {
 	FromScript bool
 }
 
-
 const (
 	maxWalkDepth   = 32
 	maxSegments    = 4096

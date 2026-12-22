@@ -89,9 +89,9 @@ const (
 	KindShell       = "shell"
 	KindEditor      = "editor"
 	KindInterpreter = "interpreter"
-	KindAwk = "awk"
-	KindCopy = "copy"
-	KindLink = "link"
+	KindAwk         = "awk"
+	KindCopy        = "copy"
+	KindLink        = "link"
 )
 
 // VerbWrite is content a git verb puts in the tree or the object store.
@@ -132,8 +132,8 @@ type Marker struct {
 }
 
 type programTable struct {
-	Programs    []*Program   `xml:"program"`
-	Git         struct {
+	Programs []*Program `xml:"program"`
+	Git      struct {
 		ValueFlags commaList  `xml:"valueFlags,attr"`
 		Verbs      []*GitVerb `xml:"verb"`
 	} `xml:"git"`

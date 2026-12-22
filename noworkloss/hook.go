@@ -16,10 +16,10 @@ package noworkloss
 
 import (
 	"encoding/json"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"io"
 	"os"
 	"strings"
-	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // IDDestruction names the refusal of a command destroying working-tree content.

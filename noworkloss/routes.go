@@ -9,7 +9,6 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-
 // A write is a file mutation a segment would perform.
 type write struct {
 	route string          // how the message names the command

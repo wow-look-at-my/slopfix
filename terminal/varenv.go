@@ -13,7 +13,6 @@ import (
 // varTable holds the shell variables proven to hold a static value where they are read.
 type varTable map[string]Word
 
-
 // mutatesAVariable reports whether a call can bind a name behind this scan's
 // back. `set` is the exception: a shell option binds nothing, and only an
 // operand form rebinds the positional parameters.

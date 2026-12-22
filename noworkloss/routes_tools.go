@@ -161,4 +161,3 @@ func inTreeSymlink(cwd string, flags map[string]terminal.Word, target, link term
 	}
 	return true
 }
-

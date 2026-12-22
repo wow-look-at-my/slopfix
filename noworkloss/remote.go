@@ -22,7 +22,6 @@ func remoteWrites(seg terminal.Segment, name string, rest []terminal.Word) ([]wr
 	return nil, false
 }
 
-
 func ghAPIWrites(rest []terminal.Word) ([]write, bool) {
 	gh, _ := terminal.ProgramNamed("gh")
 	flags, operands := gh.ScanArgs(rest)
