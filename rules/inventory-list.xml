@@ -11,7 +11,7 @@
   <!-- A lead-in opens a list. An underscore joins the words of a lead-in that is a phrase. -->
   <class name="lead-in" words="including namely such_as especially e.g. i.e."/>
 
-  <!-- A pointer, in the sentence right before a list or a table, refers to it. That sentence goes with the list. -->
+  <!-- A pointer, in the sentence right before a list, refers to it. That sentence goes with the list. -->
   <class name="pointer" words="shown_below listed_below given_below the_following as_follows listed_here these"/>
 
   <!-- A preposition right before a run introduces it. The cut takes the preposition with the run: "query the server for `a`, `b` and `c`". -->

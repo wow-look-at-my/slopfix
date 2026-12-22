@@ -20,20 +20,17 @@ type planner struct {
 	st      structure
 }
 
-// planLists reads a document for enumerations. A table row or a list item
-// that only names things goes, and a table or a list of nothing else goes
-// whole. That row is with the sentence that leads in to it. A row, an item or
-// a paragraph that states something stays, and loses only its enumerations.
-// One whose enumerations are its whole content goes. A fence is never read.
+// planLists reads a document for enumerations. A list item that only names
+// things goes. A list of nothing else goes whole, with the sentence that leads
+// in to it. An item or a paragraph that states something stays, and loses only
+// its enumerations. One whose enumerations are its whole content goes. A fence
+// and a table are data, so they are never read.
 func planLists(content string) plan {
 	lines := strings.Split(content, "\n")
 	pl := &planner{
 		plan:    plan{covered: make([]bool, len(lines))},
 		content: content, lines: lines,
 		starts: lineOffsets(content), blocks: proseBlocks(content), st: scan(lines),
-	}
-	for _, t := range pl.st.tables {
-		pl.table(t)
 	}
 	for _, group := range listGroups(lines, pl.blocks) {
 		pl.list(group)
@@ -153,41 +150,6 @@ func leadsIn(sentence string) bool {
 		}
 	}
 	return false
-}
-
-// table deletes the rows of t that only name things, when they name
-// MinMembers members or more, and each row with a cell whose enumerations
-// are its whole content. It deletes t whole when no other row is left.
-func (pl *planner) table(t [2]int) {
-	rows := tableRows(pl.lines, pl.starts, t)
-	if len(rows) == 0 {
-		return
-	}
-	names := 0
-	for _, r := range rows {
-		names += r.names
-	}
-	goes := func(r row) bool { return r.gone || r.names > 0 && names >= MinMembers }
-	left := 0
-	for _, r := range rows {
-		if !goes(r) {
-			left++
-		}
-	}
-	if left == 0 {
-		pl.hit(t[0], strings.TrimSpace(pl.lines[rows[0].line]))
-		pl.cover(t[0], t[1])
-		pl.intro(t[0])
-		return
-	}
-	for _, r := range rows {
-		if goes(r) {
-			pl.hit(r.line, strings.TrimSpace(pl.lines[r.line]))
-			pl.cover(r.line, r.line)
-			continue
-		}
-		pl.inline(r.cuts)
-	}
 }
 
 // list deletes the items of group that only name things, when they name
