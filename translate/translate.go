@@ -32,7 +32,7 @@ const (
 )
 
 // callTimeout must stay under the timeout the plugin manifest gives the hook.
-var callTimeout = 20 * time.Second
+const callTimeout = 20 * time.Second
 
 func disabled() bool {
 	switch os.Getenv(switchEnv) {
@@ -53,7 +53,7 @@ func setting(name, fallback string) string {
 // must show the text it already has.
 func Text(message string) (string, error) {
 	masked, blocks := maskBlocks(message)
-	out, err := ask("<message>\n" + masked + "\n</message>\n")
+	out, err := ask("<message>\n" + masked + "\n</message>\n", callTimeout)
 	if err != nil {
 		return "", err
 	}
@@ -64,7 +64,7 @@ func Text(message string) (string, error) {
 }
 
 // ask runs the CLI that is already signed in, with no tools, settings or saved session.
-func ask(input string) (string, error) {
+func ask(input string, limit time.Duration) (string, error) {
 	claude := os.Getenv("CLAUDE_CODE_EXECPATH")
 	if claude == "" {
 		found, err := exec.LookPath("claude")
@@ -73,7 +73,7 @@ func ask(input string) (string, error) {
 		}
 		claude = found
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, claude, "-p",
 		"--model", setting(modelEnv, defaultModel),
@@ -91,7 +91,7 @@ func ask(input string) (string, error) {
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("the translator took longer than %s", callTimeout)
+		return "", fmt.Errorf("the translator took longer than %s", limit)
 	}
 	// The CLI also reports its own failures as JSON, so stdout is read before the exit code.
 	var answer struct {
