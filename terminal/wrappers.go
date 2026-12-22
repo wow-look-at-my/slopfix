@@ -3,6 +3,7 @@
 package terminal
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/wow-look-at-my/go-containers/set"
@@ -16,99 +17,50 @@ import (
 // A wrapper that takes its own VALUE flag has that flag's value dropped with
 // it. Without that, a `nice` prefix leaves its priority where the program
 // should be. The sed behind it is then never seen at all. A `timeout` prefix
-// opens the same hole, with an operand instead of a flag value.
+// opens the same hole, with an operand instead of a flag value. The <wrapper>
+// entries of programs.xml name each one.
 func StripWrappers(argv []Word) []Word {
 	for len(argv) > 0 {
-		switch CommandName(argv[0].Text) {
-		case "env":
-			argv = argv[1:]
-			for len(argv) > 0 {
-				t := argv[0].Text
-				if envValueFlags.Contains(t) {
-					argv = DropN(argv, 2)
-					continue
-				}
-				if strings.HasPrefix(t, "-") {
-					argv = argv[1:]
-					continue
-				}
-				if i := strings.Index(t, "="); i > 0 {
-					argv = argv[1:] // a VAR=VAL prefix, not the program
-					continue
-				}
-				break
-			}
-		case "sudo", "doas":
-			argv = argv[1:]
-			for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
-				if sudoValueFlags.Contains(argv[0].Text) {
-					argv = DropN(argv, 2)
-					continue
-				}
-				argv = argv[1:]
-			}
-			for len(argv) > 0 && strings.Contains(argv[0].Text, "=") && !strings.HasPrefix(argv[0].Text, "-") {
-				argv = argv[1:]
-			}
-		case "command":
-			// `command -v X` is a LOOKUP that runs nothing, so peeling the flag would leave X in program position.
-			argv = argv[1:]
-			for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
-				if isLookupFlag(argv[0].Text) {
-					return nil
-				}
-				argv = argv[1:]
-			}
-		case "builtin", "exec", "nohup", "setsid", "stdbuf", "time", "script", "watch":
-			argv = argv[1:]
-			for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
-				argv = argv[1:]
-			}
-		case "nice", "ionice":
-			argv = argv[1:]
-			for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
-				if niceValueFlags.Contains(argv[0].Text) {
-					argv = DropN(argv, 2)
-					continue
-				}
-				argv = argv[1:]
-			}
-		case "timeout":
-			argv = argv[1:]
-			for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
-				if timeoutValueFlags.Contains(argv[0].Text) {
-					argv = DropN(argv, 2)
-					continue
-				}
-				argv = argv[1:]
-			}
-			argv = DropN(argv, 1) // the duration operand
-		case "xargs":
-			argv = argv[1:]
-			for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
-				if xargsValueFlags.Contains(argv[0].Text) {
-					argv = DropN(argv, 2)
-					continue
-				}
-				argv = argv[1:]
-			}
-		case "busybox":
-			// A multi-call binary: the applet is the real program, so `busybox sed -i` reaches the sed rule.
-			argv = argv[1:]
-		case "uv", "uvx", "pipx", "poetry", "hatch", "pdm", "conda", "rye", "micromamba", "npx", "bunx":
-			// A package runner: its own flags, then an optional `run`/`exec` subcommand, then the program.
-			argv = argv[1:]
-			for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
-				argv = argv[1:]
-			}
-			if len(argv) > 0 && runnerSubcommands.Contains(argv[0].Text) {
-				argv = argv[1:]
-				for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
-					argv = argv[1:]
-				}
-			}
-		default:
+		p, _ := ProgramNamed(CommandName(argv[0].Text))
+		if p.Wrapper == nil {
 			return argv
+		}
+		argv = p.Wrapper.strip(argv[1:])
+	}
+	return argv
+}
+
+// strip drops the wrapper's own words. It answers nil for a lookup, which
+// runs nothing: `command -v X` only prints where X is.
+func (w *wrapperSpec) strip(argv []Word) []Word {
+	if w.Flags != nil && !*w.Flags {
+		return argv
+	}
+	valueFlags := set.Of(w.ValueFlags...)
+	for len(argv) > 0 {
+		t := argv[0].Text
+		switch {
+		case valueFlags.Contains(t):
+			argv = DropN(argv, 2)
+			continue
+		case strings.HasPrefix(t, "-"):
+			// Short flags bundle, so `-pv` asks too.
+			if w.LookupFlags != "" && !strings.HasPrefix(t, "--") && strings.ContainsAny(t[1:], w.LookupFlags) {
+				return nil
+			}
+			argv = argv[1:]
+			continue
+		case w.Assignments && strings.Index(t, "=") > 0:
+			argv = argv[1:]
+			continue
+		}
+		break
+	}
+	argv = DropN(argv, w.Operands)
+	if len(argv) > 0 && slices.Contains(w.Subcommands, argv[0].Text) {
+		argv = argv[1:]
+		for len(argv) > 0 && strings.HasPrefix(argv[0].Text, "-") {
+			argv = argv[1:]
 		}
 	}
 	return argv
@@ -132,31 +84,3 @@ func DropN(argv []Word, n int) []Word {
 	return argv[n:]
 }
 
-// isLookupFlag reports whether a `command` flag asks where a program lives
-// rather than asking for it to run. Short flags bundle, so `-pv` counts too.
-func isLookupFlag(flag string) bool {
-	if !strings.HasPrefix(flag, "-") || flag == "-" {
-		return false
-	}
-	if strings.HasPrefix(flag, "--") {
-		return false
-	}
-	return strings.ContainsAny(flag[1:], "vV")
-}
-
-var envValueFlags = set.Of[string]("-u", "--unset", "-C", "--chdir")
-
-var sudoValueFlags = set.Of[string]("-u", "-g", "-p", "-C", "--user", "--group")
-
-var niceValueFlags = set.Of[string]("-n", "-c", "-p", "-P", "-u",
-	"--adjustment", "--class", "--classdata", "--pid")
-
-var timeoutValueFlags = set.Of[string]("-s", "-k", "--signal", "--kill-after")
-
-var xargsValueFlags = set.Of[string]("-n", "-I", "-i", "-L", "-P", "-s",
-	"-d", "-E", "-a",
-	"--max-args", "--replace", "--max-lines",
-	"--max-procs", "--max-chars", "--delimiter",
-	"--eof", "--arg-file")
-
-var runnerSubcommands = set.Of[string]("run", "exec")

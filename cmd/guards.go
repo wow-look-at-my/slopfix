@@ -15,7 +15,6 @@ import (
 	"github.com/wow-look-at-my/slopfix"
 	"github.com/wow-look-at-my/slopfix/agentlaunch"
 	"github.com/wow-look-at-my/slopfix/askproperly"
-	"github.com/wow-look-at-my/slopfix/terminal"
 	"github.com/wow-look-at-my/slopfix/blamelanguage"
 	"github.com/wow-look-at-my/slopfix/busypoll"
 	"github.com/wow-look-at-my/slopfix/forkscope"
@@ -24,6 +23,7 @@ import (
 	"github.com/wow-look-at-my/slopfix/mdbudget"
 	"github.com/wow-look-at-my/slopfix/noworkloss"
 	"github.com/wow-look-at-my/slopfix/rustfmt"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"github.com/wow-look-at-my/slopfix/twelvehour"
 )
 

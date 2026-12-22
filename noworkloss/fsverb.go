@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"mvdan.cc/sh/v3/syntax"
 	"github.com/wow-look-at-my/slopfix/terminal"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // classifyFS covers the destruction that never mentions git, scoped to the
@@ -22,7 +22,7 @@ func classifyFS(seg terminal.Segment) []*finding {
 		}
 		// A redirect this half objects to empties a file holding content no git
 		// object has. A device has nothing to lose, and a descriptor other
-		if isDeviceFile(r.File.Text) || !terminal.TouchesStdout(r) {
+		if terminal.IsDevice(r.File.Text) || !terminal.TouchesStdout(r) {
 			continue
 		}
 		out = append(out, &finding{

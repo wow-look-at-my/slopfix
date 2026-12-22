@@ -2,9 +2,9 @@ package noworkloss
 
 import (
 	"github.com/stretchr/testify/require"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"path/filepath"
 	"testing"
-	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // The harness tells a session to put temp files in its own scratchpad, so a

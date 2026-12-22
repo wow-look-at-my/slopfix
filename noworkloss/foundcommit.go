@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -16,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // foundPushTimeout bounds a found-work push.

@@ -3,9 +3,9 @@
 package noworkloss
 
 import (
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"strconv"
 	"strings"
-	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // These checks ask whether the commits survive somewhere else, so a ref-destroying command denies only when they do not.

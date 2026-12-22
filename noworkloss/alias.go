@@ -52,7 +52,7 @@ func (a *aliasResolver) expand(seg terminal.Segment, depth int) []terminal.Segme
 		return nil
 	}
 	g, ok := parseGit(seg.Argv, seg.Cwd, seg.Relocated)
-	if !ok || g.verb == "" || gitBuiltins.Contains(g.verb) {
+	if !ok || g.verb == "" || terminal.Words("git-builtins").Contains(g.verb) {
 		return nil
 	}
 	value, found := a.table(g.dir)[g.verb]
@@ -95,22 +95,3 @@ func argsAfterVerb(argv []terminal.Word, verb string) []terminal.Word {
 	return nil
 }
 
-// Verbs git resolves itself. Listed only to skip a config read on the common
-// path -- a name missing from here costs a `git config` call, never a wrong
-// verdict.
-var gitBuiltins = set.Of[string]("add", "am", "annotate", "apply", "archive",
-	"bisect", "blame", "branch", "bundle", "cat-file",
-	"check-ignore", "checkout", "checkout-index", "cherry",
-	"cherry-pick", "clean", "clone", "commit", "config",
-	"count-objects", "describe", "diff", "diff-tree",
-	"difftool", "fetch", "filter-branch", "for-each-ref",
-	"format-patch", "fsck", "gc", "grep", "help",
-	"init", "log", "ls-files", "ls-remote", "ls-tree",
-	"merge", "merge-base", "mergetool", "mv", "notes",
-	"pull", "push", "range-diff", "rebase", "reflog",
-	"remote", "repack", "replace", "reset", "restore",
-	"rev-list", "rev-parse", "revert", "rm", "shortlog",
-	"show", "show-ref", "sparse-checkout", "stash",
-	"status", "submodule", "switch", "symbolic-ref",
-	"tag", "update-index", "update-ref", "var",
-	"verify-commit", "version", "whatchanged", "worktree")

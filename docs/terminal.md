@@ -4,6 +4,16 @@ The `terminal` package reads, judges and rewrites the commands a session runs. `
 
 The parser reads bash. A PowerShell or zsh command that does not parse as bash passes through both guards.
 
+## The tables
+
+Each table sits beside an XSD that documents its attributes, and each is checked at start-up. Change a table, not the Go code. Do this unless the answer needs the disk, the working directory or the text of a script.
+
+- `rules.xml` says which command may run, and which command becomes another one.
+- `programs.xml` says how to read a command. It names the wrappers, the shells, the interpreters, the formatters, and the flag or operand that names a file each program writes. It also holds the git verbs that write or lose content, and the commands that only read a state.
+- `grepjson.xml` maps a grep over JSON onto `jq`.
+
+`<program name="sort" valueFlags="-o,-k"><write file="-o"/></program>` says that the value of `-o` is a file `sort` writes. A flag that takes the next word belongs in `valueFlags`, or its value reads as an operand.
+
 ## auto-allow
 
 The `auto-allow` guard approves read-only work and refuses a program this environment does not run. The table is `terminal/rules.xml`, embedded and checked by `rules.xsd`. MCP trust is per SERVER, not per tool-name pattern.

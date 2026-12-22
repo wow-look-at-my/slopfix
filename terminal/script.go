@@ -58,9 +58,6 @@ func ShellNoExec(argv []Word) bool {
 // IsShell reports whether a resolved program name is a shell whose -c string or
 // script file is more shell source.
 func IsShell(name string) bool {
-	switch name {
-	case "sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "busybox":
-		return true
-	}
-	return false
+	p, _ := ProgramNamed(name)
+	return p.Kind == KindShell
 }

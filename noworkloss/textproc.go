@@ -5,7 +5,6 @@ package noworkloss
 import (
 	"strings"
 
-	"github.com/wow-look-at-my/go-containers/set"
 	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
@@ -15,9 +14,8 @@ import (
 // comparison writes nothing) from a writer, so neither is denied for its name
 // alone.
 
-func awkWrites(seg terminal.Segment, rest []terminal.Word) []write {
-	valueFlags := set.Of[string]("-v", "--assign", "-f", "--file", "-F", "--field-separator", "-i", "--include")
-	flags, operands := scanArgs(rest, valueFlags)
+func awkWrites(seg terminal.Segment, p *terminal.Program, rest []terminal.Word) []write {
+	flags, operands := p.ScanArgs(rest)
 
 	// gawk spells in-place editing as loading its inplace library, `-i inplace`,
 	inPlace := false
@@ -98,7 +96,7 @@ func awkRedirectTargets(prog string) (targets []string, unresolvable bool) {
 				unresolvable = true
 				continue
 			}
-			if !isDeviceFile(name) {
+			if !terminal.IsDevice(name) {
 				targets = append(targets, name)
 			}
 		case isWordStart(c):

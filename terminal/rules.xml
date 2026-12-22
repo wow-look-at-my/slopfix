@@ -100,7 +100,7 @@
 	<test cmd="perl5.36 script.pl" expect="deny"/>
 	<test cmd="command perl script.pl" expect="deny"/>
 	<test cmd="\perl script.pl" expect="deny"/>
-	<test cmd="command -v perl" expect=""/>
+	<test cmd="command -v perl" expect="allow"/>
 	<test cmd="perlcritic file" expect=""/>
 	<test cmd="shred /tmp/secret" expect="deny"/>
 	<test cmd="sudo shred /tmp/secret" expect="deny"/>
@@ -151,25 +151,25 @@
 		     writing a multi-page program into a shell argument, running it, then
 		     rewriting the whole thing to change one line, costs more tokens than
 		     the task and leaves nothing reviewable behind. Put it in a file. -->
-		<rule command="node" inlineScript="true" evalFlags="-e,--eval,-p,--print"
+		<rule command="node" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool. Inline -e/--eval programs are unreviewable and get rewritten wholesale on every tweak."/>
-		<rule command="ruby" inlineScript="true" evalFlags="-e"
+		<rule command="ruby" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="php" inlineScript="true" evalFlags="-r"
+		<rule command="php" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="deno" inlineScript="true" evalFlags="-e,--eval" evalSubcommands="eval"
+		<rule command="deno" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="bun" inlineScript="true" evalFlags="-e,--eval"
+		<rule command="bun" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="tsx" inlineScript="true" evalFlags="-e,--eval"
+		<rule command="tsx" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="ts-node" inlineScript="true" evalFlags="-e,--eval"
+		<rule command="ts-node" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="lua" inlineScript="true" evalFlags="-e"
+		<rule command="lua" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="Rscript" inlineScript="true" evalFlags="-e"
+		<rule command="Rscript" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
-		<rule command="osascript" inlineScript="true" evalFlags="-e"
+		<rule command="osascript" inlineScript="true"
 			message="Write the script to a file and run it, or use an Edit/Write tool."/>
 
 		<!-- Deleting a branch is the user's call, local or remote, in every

@@ -5,7 +5,6 @@ package noworkloss
 import (
 	"strings"
 
-	"github.com/wow-look-at-my/go-containers/set"
 	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
@@ -23,14 +22,10 @@ func remoteWrites(seg terminal.Segment, name string, rest []terminal.Word) ([]wr
 	return nil, false
 }
 
-var ghAPIValueFlags = set.Of[string](
-	"-X", "--method", "-H", "--header",
-	"-f", "--raw-field", "-F", "--field",
-	"-q", "--jq", "-t", "--template", "--input",
-)
 
 func ghAPIWrites(rest []terminal.Word) ([]write, bool) {
-	flags, operands := scanArgs(rest, ghAPIValueFlags)
+	gh, _ := terminal.ProgramNamed("gh")
+	flags, operands := gh.ScanArgs(rest)
 	if len(operands) == 0 || operands[0].Text != "api" {
 		return nil, false
 	}
@@ -57,11 +52,8 @@ func httpAPIWrites(name string, rest []terminal.Word) ([]write, bool) {
 	if strings.Contains(text, "createCommitOnBranch") {
 		return []write{{route: name + " graphql createCommitOnBranch", opaque: serverSideReason}}, true
 	}
-	flags, operands := scanArgs(rest, set.Of[string](
-		"-X", "--request", "-H", "--header",
-		"-d", "--data", "-u", "--user", "-o", "--output",
-		"--method",
-	))
+	p, _ := terminal.ProgramNamed(name)
+	flags, operands := p.ScanArgs(rest)
 	method := ""
 	for _, f := range []string{"-X", "--request", "--method"} {
 		if v, ok := flags[f]; ok {

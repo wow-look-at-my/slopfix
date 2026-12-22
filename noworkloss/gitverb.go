@@ -4,9 +4,9 @@ package noworkloss
 
 import (
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"path/filepath"
 	"strings"
-	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // What class of content a command can destroy: `reset --hard` and `clean -fd` spare opposite halves.
@@ -77,7 +77,7 @@ func parseGit(argv []terminal.Word, cwd string, gitEnv bool) (*gitCall, bool) {
 			i++
 		case strings.HasPrefix(t, "--work-tree="):
 			g.dir = joinDir(g.dir, terminal.Word{Text: strings.TrimPrefix(t, "--work-tree="), Static: argv[i].Static})
-		case t == "--git-dir", t == "--namespace", t == "-c", t == "--exec-path":
+		case terminal.GitOptionTakesValue(t):
 			if i+1 >= len(argv) {
 				return nil, false
 			}
@@ -147,90 +147,53 @@ func joinDir(cwd string, w terminal.Word) string {
 	return filepath.Clean(filepath.Join(cwd, w.Text))
 }
 
-// classifyGit returns what this git invocation puts at risk, or nil. Only
-// destructive verbs are enumerated; the rest fall through to allow.
+// losses are the kinds of content the loses= of programs.xml names.
+var losses = map[string]hazard{
+	"tracked": hazTracked, "untracked": hazUntracked, "ignored": hazIgnored, "stash": hazStash,
+}
+
+// reaches are the commit checks the reach= of programs.xml names.
+var reaches = map[string]reachKind{"orphans": reachOrphans, "pushed": reachPushed}
+
+// tableFinding answers from the <destroys> entries of the verb.
+func tableFinding(g *gitCall, orig string) *finding {
+	has := func(f string) bool { return g.flags[f] || f == "--" && g.dashDash }
+	for _, d := range terminal.GitVerbNamed(g.verb).Destroys {
+		if d.Sub != "" && d.Sub != g.sub || !d.Holds(has) {
+			continue
+		}
+		label := d.Label
+		if label == "" {
+			label = strings.TrimSpace("git " + g.verb + " " + d.Sub)
+		}
+		f := &finding{
+			label: label, dir: g.dir,
+			rewrite: strings.NewReplacer("{cmd}", orig, "{verb}", g.verb).Replace(d.Instead),
+		}
+		for _, l := range d.Loses {
+			f.haz |= losses[l]
+		}
+		if kind, ok := reaches[d.Reach]; ok {
+			f.reach = &reachCheck{kind: kind}
+		}
+		return f
+	}
+	return nil
+}
+
+// classifyGit returns what this git invocation puts at risk, or nil. A verb
+// here is one whose answer needs its refspec, its branch or its paths.
 func classifyGit(seg terminal.Segment) *finding {
 	g, ok := parseGit(seg.Argv, seg.Cwd, seg.Relocated)
 	if !ok {
 		return nil
 	}
 	orig := shellJoin(seg.Argv)
+	if f := tableFinding(g, orig); f != nil {
+		return f
+	}
 
 	switch g.verb {
-	case "reset":
-		// Soft and mixed resets move the ref and leave the working tree
-		// alone; only the flags below overwrite files.
-		if !g.has("--hard", "--merge", "--keep") {
-			return nil
-		}
-		return &finding{
-			label: "git reset --hard", haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-reset" && ` + orig,
-		}
-
-	case "checkout":
-		if g.has("-b", "-B", "--orphan") {
-			return nil // creating a branch carries changes across, never drops them
-		}
-		label := "git checkout <ref>"
-		if g.dashDash || g.has("-f", "--force", "--ours", "--theirs") {
-			label = "git checkout -- <path>"
-		}
-		return &finding{
-			label: label, haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-checkout" && ` + orig,
-		}
-
-	case "switch":
-		if g.has("-c", "-C", "--create", "--force-create") {
-			return nil
-		}
-		return &finding{
-			label: "git switch", haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-switch" && ` + orig,
-		}
-
-	case "restore":
-		// --staged alone rewrites the index from HEAD and leaves the file on
-		// disk, so the content survives. Anything touching the worktree does not.
-		if g.has("--staged", "-S") && !g.has("--worktree", "-W") {
-			return nil
-		}
-		return &finding{
-			label: "git restore", haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-restore" && ` + orig,
-		}
-
-	case "clean":
-		if g.has("-n", "--dry-run", "-i", "--interactive") {
-			return nil
-		}
-		haz := hazUntracked
-		rewrite := `git stash push -u -m "pre-clean"`
-		if g.has("-x", "-X") {
-			haz |= hazIgnored
-			rewrite = `git stash push -a -m "pre-clean"`
-		}
-		return &finding{
-			label: "git clean", haz: haz, dir: g.dir,
-			rewrite: rewrite + `   # stashes them instead of deleting them`,
-		}
-
-	case "stash":
-		switch g.sub {
-		case "drop":
-			return &finding{
-				label: "git stash drop", haz: hazStash, dir: g.dir,
-				rewrite: "git stash pop   # apply it instead of discarding it",
-			}
-		case "clear":
-			return &finding{
-				label: "git stash clear", haz: hazStash, dir: g.dir,
-				rewrite: "git stash list   # apply or branch each entry first",
-			}
-		}
-		return nil // push/save/list/show/apply/pop/branch all preserve content
-
 	case "push":
 		if g.has("--force-with-lease", "--force-if-includes") {
 			return nil
@@ -310,17 +273,6 @@ func classifyGit(seg terminal.Segment) *finding {
 		}
 		return nil
 
-	case "rebase", "merge", "pull", "cherry-pick", "revert", "am":
-		// The recovery halves of these verbs are how a wedged tree gets fixed;
-		// blocking them traps the session in the state it is leaving.
-		if g.has("--continue", "--abort", "--skip", "--quit", "--edit-todo") {
-			return nil
-		}
-		return &finding{
-			label: "git " + g.verb, haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-` + g.verb + `" && ` + orig,
-		}
-
 	case "rm":
 		if g.has("--cached") {
 			return nil // unstages only; the file stays on disk
@@ -329,25 +281,6 @@ func classifyGit(seg terminal.Segment) *finding {
 			label: "git rm", haz: hazTracked | hazUntracked, dir: g.dir,
 			paths:   g.operands,
 			rewrite: "git stash push -u -- " + shellJoin(g.operands),
-		}
-
-	case "checkout-index":
-		if !g.has("-f", "--force") {
-			return nil
-		}
-		return &finding{
-			label: "git checkout-index -f", haz: hazTracked, dir: g.dir,
-			rewrite: `git stash push -u -m "pre-checkout-index" && ` + orig,
-		}
-
-	case "reflog":
-		if g.sub != "expire" && g.sub != "delete" {
-			return nil
-		}
-		return &finding{
-			label: "git reflog " + g.sub, dir: g.dir,
-			reach:   &reachCheck{kind: reachOrphans},
-			rewrite: "git fsck --unreachable --no-reflogs   # see what only the reflog is holding, and tag it first",
 		}
 
 	case "update-ref":
@@ -367,13 +300,6 @@ func classifyGit(seg terminal.Segment) *finding {
 			rewrite: "git tag archive/<name> " + ref + " && " + orig + "   # keep a pointer, then delete",
 		}
 
-	case "filter-branch":
-		return &finding{
-			label: "git filter-branch", dir: g.dir,
-			reach:   &reachCheck{kind: reachPushed},
-			rewrite: "git push origin HEAD   # get the current history onto a remote first",
-		}
-
 	case "worktree":
 		if g.sub != "remove" || !g.has("-f", "--force") {
 			return nil // without --force git already refuses a dirty worktree
@@ -388,20 +314,6 @@ func classifyGit(seg terminal.Segment) *finding {
 			rewrite: "git worktree remove <path>   # refuses while the worktree is dirty",
 		}
 
-	case "submodule":
-		if g.sub == "deinit" && g.has("-f", "--force") {
-			return &finding{
-				label: "git submodule deinit -f", haz: hazTracked, dir: g.dir,
-				rewrite: "git submodule deinit <path>   # refuses while the submodule is dirty",
-			}
-		}
-		if g.sub == "update" && g.has("-f", "--force") {
-			return &finding{
-				label: "git submodule update --force", haz: hazTracked, dir: g.dir,
-				rewrite: "git submodule update   # without --force",
-			}
-		}
-		return nil
 	}
 	return nil
 }

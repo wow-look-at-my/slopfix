@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	"strings"
-
 )
 
 // Input is the part of the PreToolUse payload this reads.

@@ -14,19 +14,13 @@ import (
 // varTable holds the shell variables proven to hold a static value where they are read.
 type varTable map[string]Word
 
-// varMutatingCommands names every command that can set a variable this scan
-// does not read as an assignment. Any of them disables resolution entirely.
-var varMutatingCommands = set.Of[string](
-	"read", "mapfile", "readarray", "getopts", "unset",
-	"eval", "set", "declare", "local", "typeset", "export",
-)
 
 // mutatesAVariable reports whether a call can bind a name behind this scan's
 // back. `set` is the exception: a shell option binds nothing, and only an
 // operand form rebinds the positional parameters.
 func mutatesAVariable(eff []Word) bool {
 	name := CommandName(eff[0].Text)
-	if !varMutatingCommands.Contains(name) {
+	if !Words("sets-variables").Contains(name) {
 		return false
 	}
 	if name != "set" {
@@ -65,7 +59,7 @@ func setRebindsParameters(args []Word) bool {
 }
 
 // unsafeVarNames finds every variable name this hook must never resolve.
-// abort reports a varMutatingCommands hit anywhere in the tree. multiply is
+// abort reports a sets-variables word anywhere in the tree. multiply is
 // weaker, and is enough for a claim about a value's DIRECTORY alone.
 func unsafeVarNames(stmts []*syntax.Stmt) (unsafe, multiply map[string]bool, abort bool) {
 	c := &varScan{counts: map[string]int{}, unsafe: map[string]bool{}}

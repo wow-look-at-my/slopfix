@@ -5,12 +5,12 @@ package noworkloss
 import (
 	"context"
 	"errors"
+	"github.com/wow-look-at-my/slopfix/terminal"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
-	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
 // A hung git costs the session directly, and past this budget unknown denies.

@@ -5,9 +5,9 @@ package noworkloss
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
-	"github.com/wow-look-at-my/go-containers/set"
 	"github.com/wow-look-at-my/slopfix/terminal"
 )
 
@@ -19,12 +19,8 @@ import (
 //
 // `cp` is NOT routed here. Copying is how a tree of files gets put in place,
 // and denying it forces every such move through the Write tool per file.
-func copyWrites(seg terminal.Segment, name string, rest []terminal.Word, roots []string) []write {
-	flags, operands := scanArgs(rest, set.Of[string](
-		"-t", "--target-directory", "-S", "--suffix",
-		"-m", "--mode", "-o", "--owner", "-g", "--group",
-		"-e", "--rsh", "--exclude", "--include", "--files-from",
-	))
+func copyWrites(seg terminal.Segment, name string, p *terminal.Program, rest []terminal.Word, roots []string) []write {
+	flags, operands := p.ScanArgs(rest)
 	if v, ok := flags["-t"]; ok {
 		if fromInsideTree(seg.Cwd, operands, roots) {
 			return nil
@@ -51,99 +47,19 @@ func copyWrites(seg terminal.Segment, name string, rest []terminal.Word, roots [
 	return []write{{route: name, paths: []terminal.Word{dst}, dir: seg.Cwd}}
 }
 
-func tarWrites(seg terminal.Segment, rest []terminal.Word) []write {
-	flags, _ := scanArgs(rest, set.Of[string]("-f", "--file", "-C", "--directory"))
-	has := func(names ...string) bool {
-		for _, n := range names {
-			if _, ok := flags[n]; ok {
-				return true
-			}
-		}
-		return false
-	}
-	dir := seg.Cwd
-	if v, ok := flags["-C"]; ok {
-		dir = terminal.Abs(seg.Cwd, v.Text)
-	} else if v, ok := flags["--directory"]; ok {
-		dir = terminal.Abs(seg.Cwd, v.Text)
-	}
-	if has("-x", "--extract", "--get") {
-		return []write{{route: "tar -x", dir: dir, whole: true}}
-	}
-	if has("-c", "--create") {
-		if v, ok := flags["-f"]; ok {
-			return []write{{route: "tar -f", paths: []terminal.Word{v}, dir: seg.Cwd}}
-		}
-		if v, ok := flags["--file"]; ok {
-			return []write{{route: "tar --file", paths: []terminal.Word{v}, dir: seg.Cwd}}
-		}
-	}
-	return nil
-}
-
-func curlWrites(seg terminal.Segment, rest []terminal.Word) []write {
-	flags, _ := scanArgs(rest, set.Of[string](
-		"-o", "--output", "--output-dir", "-H", "--header",
-		"-d", "--data", "-X", "--request", "-u", "--user",
-		"-A", "--user-agent", "-b", "--cookie", "-c", "--cookie-jar",
-		"-w", "--write-out", "-D", "--dump-header", "-T", "--upload-file",
-	))
-	var out []write
-	for _, f := range []string{"-o", "--output", "--cookie-jar", "-c", "-D", "--dump-header"} {
-		if v, ok := flags[f]; ok && v.Text != "" && !isDeviceFile(v.Text) {
-			out = append(out, write{route: "curl " + f, paths: []terminal.Word{v}, dir: seg.Cwd})
-		}
-	}
-	if _, ok := flags["-O"]; ok {
-		dir := seg.Cwd
-		if v, ok := flags["--output-dir"]; ok {
-			dir = terminal.Abs(seg.Cwd, v.Text)
-		}
-		out = append(out, write{route: "curl -O", dir: dir, whole: true})
-	}
-	return out
-}
-
-func ghWrites(seg terminal.Segment, rest []terminal.Word) []write {
-	_, operands := scanArgs(rest, noFlags)
-	if len(operands) < 2 || operands[0].Text != "release" || operands[1].Text != "download" {
-		return nil
-	}
-	flags, _ := scanArgs(rest, set.Of[string]("-O", "--output", "-D", "--dir", "-p", "--pattern", "-A", "--archive", "-R", "--repo"))
-	if v, ok := flags["-O"]; ok {
-		return []write{{route: "gh release download -O", paths: []terminal.Word{v}, dir: seg.Cwd}}
-	}
-	if v, ok := flags["--output"]; ok {
-		return []write{{route: "gh release download -O", paths: []terminal.Word{v}, dir: seg.Cwd}}
-	}
-	dir := seg.Cwd
-	if v, ok := flags["-D"]; ok {
-		dir = terminal.Abs(seg.Cwd, v.Text)
-	} else if v, ok := flags["--dir"]; ok {
-		dir = terminal.Abs(seg.Cwd, v.Text)
-	}
-	return []write{{route: "gh release download", dir: dir, whole: true}}
-}
-
 // inPlaceRewrite is the rule for a program this catalog does not name. A long
 // in-place flag says the program rewrites its files, whatever it is. Short
-// `-i` and `-w` are ambiguous, so they count only for the tools listed below.
-func inPlaceRewrite(seg terminal.Segment, name string, rest []terminal.Word) []write {
-	longFlag := false
-	shortFlag := false
-	for _, a := range rest {
-		t := a.Text
-		switch {
-		case t == "--in-place" || t == "--write" || strings.HasPrefix(t, "--in-place="):
-			longFlag = true
-		case t == "-i" || t == "-w":
-			shortFlag = true
-		}
-	}
-	if !longFlag && !(shortFlag && shortInPlaceTools.Contains(name)) {
+// `-i` and `-w` are ambiguous, so they count only for a program whose entry
+// says inPlace.
+func inPlaceRewrite(seg terminal.Segment, name string, p *terminal.Program, rest []terminal.Word) []write {
+	long := terminal.Words("in-place-flags")
+	if !slices.ContainsFunc(rest, func(a terminal.Word) bool {
+		flag, _, _ := strings.Cut(a.Text, "=")
+		return long.Contains(flag) || p.InPlace && (flag == "-i" || flag == "-w")
+	}) {
 		return nil
 	}
-	_, operands := scanArgs(rest, noFlags)
+	_, operands := p.ScanArgs(rest)
 	// An unrecognised tool's operands hold its subcommand as well as its files
 	var targets []terminal.Word
 	for _, o := range operands {
@@ -164,7 +80,7 @@ func fromInsideTree(cwd string, sources []terminal.Word, roots []string) bool {
 		return false
 	}
 	for _, s := range sources {
-		if !s.Static || isRemoteSpec(s.Text) {
+		if !s.Static || terminal.IsRemoteSpec(s.Text) {
 			return false
 		}
 		p := terminal.Abs(cwd, s.Text)
@@ -246,52 +162,3 @@ func inTreeSymlink(cwd string, flags map[string]terminal.Word, target, link term
 	return true
 }
 
-// Tools that spell in-place rewriting with a bare short flag. Whether the
-// rewrite is allowed stays the formatter table's decision.
-var shortInPlaceTools = set.Of[string]("gofmt", "goimports", "shfmt", "ffs",
-	"rustfmt", "clang-format", "buf", "yq")
-
-// scanArgs splits an argv into its flags and its operands. A flag named in
-// valueFlags consumes the next word, which is what keeps a count argument from
-// being read as a path. Bundled short flags each register on their own.
-func scanArgs(rest []terminal.Word, valueFlags set.Set[string]) (map[string]terminal.Word, []terminal.Word) {
-	flags := map[string]terminal.Word{}
-	var operands []terminal.Word
-	dashDash := false
-	for i := 0; i < len(rest); i++ {
-		t := rest[i].Text
-		switch {
-		case dashDash:
-			operands = append(operands, rest[i])
-		case t == "--":
-			dashDash = true
-		case strings.HasPrefix(t, "--"):
-			if k, v, ok := strings.Cut(t, "="); ok {
-				flags[k] = terminal.Word{Text: v, Static: rest[i].Static}
-				continue
-			}
-			if valueFlags.Contains(t) && i+1 < len(rest) {
-				i++
-				flags[t] = rest[i]
-				continue
-			}
-			flags[t] = terminal.Word{Static: true}
-		case len(t) > 1 && strings.HasPrefix(t, "-"):
-			if valueFlags.Contains(t) && i+1 < len(rest) {
-				i++
-				flags[t] = rest[i]
-				continue
-			}
-			flags[t] = terminal.Word{Text: t[1:], Static: rest[i].Static}
-			for _, c := range t[1:] {
-				short := "-" + string(c)
-				if _, seen := flags[short]; !seen {
-					flags[short] = terminal.Word{Static: true}
-				}
-			}
-		default:
-			operands = append(operands, rest[i])
-		}
-	}
-	return flags, operands
-}

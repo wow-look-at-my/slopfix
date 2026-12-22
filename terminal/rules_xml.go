@@ -4,6 +4,7 @@ package terminal
 
 import (
 	"encoding/xml"
+	"fmt"
 	"strings"
 
 	"github.com/wow-look-at-my/slopfix/table"
@@ -59,8 +60,6 @@ type xmlCommand struct {
 	// Narrows Process to an invocation handed a script, sparing `node file.js`.
 	InlineScript    bool   `xml:"inlineScript,attr,omitempty"`
 	WholeCommand    bool   `xml:"wholeCommand,attr,omitempty"`
-	EvalFlags       string `xml:"evalFlags,attr,omitempty"`
-	EvalSubcommands string `xml:"evalSubcommands,attr,omitempty"`
 	Message         string `xml:"message,attr,omitempty"`
 
 	AllowedFlagsAttr   string          `xml:"allowedFlags,attr,omitempty"`
@@ -136,6 +135,9 @@ func loadXMLRules(data []byte) (Rules, error) {
 	} {
 		for _, xc := range section.rules {
 			if xc.Command != "" {
+				if p, _ := ProgramNamed(strings.ToLower(xc.Command)); xc.InlineScript && len(p.EvalFlags) == 0 {
+					return Rules{}, fmt.Errorf("the inlineScript rule for %s needs its evalFlags in programs.xml", xc.Command)
+				}
 				*section.procs = append(*section.procs, convertXMLProcess(xc, section.behavior))
 				continue
 			}
@@ -166,15 +168,17 @@ func loadXMLRules(data []byte) (Rules, error) {
 	return r, nil
 }
 
+// convertXMLProcess takes the flags that carry a script from programs.xml.
 func convertXMLProcess(xc xmlCommand, behavior string) CommandRule {
+	program, _ := ProgramNamed(strings.ToLower(xc.Command))
 	return CommandRule{
 		Name:            xc.Command,
 		Behavior:        behavior,
 		Message:         xc.Message,
 		InlineOnly:      xc.InlineScript,
 		WholeOnly:       xc.WholeCommand,
-		EvalFlags:       splitList(xc.EvalFlags),
-		EvalSubcommands: splitList(xc.EvalSubcommands),
+		EvalFlags:       program.EvalFlags,
+		EvalSubcommands: program.EvalSubcommands,
 	}
 }
 

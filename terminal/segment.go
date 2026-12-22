@@ -45,14 +45,13 @@ type Segment struct {
 	FromScript bool
 }
 
-var repoRelocatingEnv = set.Of[string]("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
 
 const (
 	maxWalkDepth   = 32
 	maxSegments    = 4096
 	MaxScriptBytes = 1 << 20
 	MaxScriptDepth = 3
-	UnknownDir = ""
+	UnknownDir     = ""
 )
 
 // ParseSegments flattens a command into every unit that will execute, in
@@ -262,7 +261,7 @@ func (w *walker) call(c *syntax.CallExpr, cwd *string, rs []RedirTarget, stdin b
 		if a == nil {
 			continue
 		}
-		if a.Name != nil && repoRelocatingEnv.Contains(a.Name.Value) {
+		if a.Name != nil && Words("repository-variables").Contains(a.Name.Value) {
 			relocated = true
 		}
 		if a.Value != nil {
@@ -298,7 +297,7 @@ func (w *walker) call(c *syntax.CallExpr, cwd *string, rs []RedirTarget, stdin b
 	}
 	// An `env VAR=VAL` prefix carries the same relocation as a bare prefix.
 	for _, a := range argv {
-		if i := strings.Index(a.Text, "="); i > 0 && repoRelocatingEnv.Contains(a.Text[:i]) {
+		if i := strings.Index(a.Text, "="); i > 0 && Words("repository-variables").Contains(a.Text[:i]) {
 			relocated = true
 		}
 	}

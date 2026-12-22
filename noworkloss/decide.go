@@ -4,8 +4,8 @@ package noworkloss
 
 import (
 	"fmt"
-	"strings"
 	"github.com/wow-look-at-my/slopfix/terminal"
+	"strings"
 )
 
 // analyze flattens the command, classifies every unit, and consults
@@ -15,7 +15,7 @@ func analyze(command, cwd string) (string, []string) {
 	if !ok {
 		// Ambiguity resolves to denial, but only when there is something worth
 		// being ambiguous about.
-		if label, has := destructiveKeyword(command); has {
+		if label, has := terminal.DestructiveText(command); has {
 			return "blocked: this command could not be parsed, and it names " + label +
 				".\nrun: split it into separate commands so each one can be checked", nil
 		}
@@ -86,7 +86,7 @@ func judge(f *finding, cache *repoCache) (deny, notice string) {
 	for _, p := range f.paths {
 		// A device file holds nothing to lose, and it names itself absolutely, so
 		// an unknown working directory says nothing about it.
-		if isDeviceFile(p.Text) {
+		if terminal.IsDevice(p.Text) {
 			continue
 		}
 		if !p.Static && !f.fromScript {

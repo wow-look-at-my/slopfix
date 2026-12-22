@@ -1,0 +1,212 @@
+<?xml version="1.1" encoding="UTF-8"?>
+<!--
+  What each program does with its arguments. rules.xml says which command may
+  run. This file says how to read one. programs.xsd documents each attribute.
+-->
+<programs xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="programs.xsd" case="sensitive">
+
+	<!-- Programs that run another program. -->
+	<program name="env"><wrapper valueFlags="-u,--unset,-C,--chdir" assignments="true"/></program>
+	<program name="sudo,doas"><wrapper valueFlags="-u,-g,-p,-C,--user,--group" assignments="true"/></program>
+	<program name="command"><wrapper lookupFlags="vV"/></program>
+	<program name="builtin,exec,nohup,setsid,stdbuf,time,script,watch"><wrapper/></program>
+	<program name="nice,ionice"><wrapper valueFlags="-n,-c,-p,-P,-u,--adjustment,--class,--classdata,--pid"/></program>
+	<program name="timeout"><wrapper valueFlags="-s,-k,--signal,--kill-after" operands="1"/></program>
+	<program name="xargs"><wrapper valueFlags="-n,-I,-i,-L,-P,-s,-d,-E,-a,--max-args,--replace,--max-lines,--max-procs,--max-chars,--delimiter,--eof,--arg-file"/></program>
+	<program name="uv,uvx,pipx,poetry,hatch,pdm,conda,rye,micromamba,npx,bunx"><wrapper subcommands="run,exec"/></program>
+	<!-- A multi-call binary: the next word is the program. -->
+	<program name="busybox" kind="shell"><wrapper flags="false"/></program>
+
+	<program name="sh,bash,dash,zsh,ksh,mksh,ash" kind="shell"/>
+
+	<!-- An editor rewrites the file it opens. -->
+	<program name="ed,ex,vi,vim,nvim,emacs,emacsclient" kind="editor" valueFlags="-c,--command,--eval,-u,-i,--load"/>
+
+	<!-- The spelling differs by tool: ruby's -E sets an encoding. -->
+	<program name="node,nodejs,bun" kind="interpreter" evalFlags="-e,--eval,-p,--print"/>
+	<program name="deno" kind="interpreter" evalFlags="-e,--eval" evalSubcommands="eval"/>
+	<program name="perl" kind="interpreter" evalFlags="-e,-E"/>
+	<program name="python" kind="interpreter" evalFlags="-c"/>
+	<program name="php" kind="interpreter" evalFlags="-r"/>
+	<program name="ruby,lua,luajit,rscript,osascript,ts-node,tsx" kind="interpreter" evalFlags="-e"/>
+	<program name="tclsh" kind="interpreter"/>
+
+	<!-- Tools that write only a canonical reformat. go-toolchain also tidies
+	     go.mod, so it writes files the command never named. -->
+	<program name="gofmt,goimports,shfmt,rustfmt,clang-format,prettier,dprint,biome,go-toolchain" formats="*"/>
+	<program name="go" formats="generate,fmt,mod"/>
+	<program name="cargo,terraform" formats="fmt"/>
+	<program name="ffs,buf,yq" inPlace="true"/>
+
+	<!-- Programs that write a file their own arguments name. sed and jq are
+	     here to say that they write none. -->
+	<program name="sed,jq" writesNothing="true"/>
+	<program name="awk,gawk,mawk,nawk" kind="awk" valueFlags="-v,--assign,-f,--file,-F,--field-separator,-i,--include"/>
+	<program name="tee,sponge"><write operand="all"/></program>
+	<program name="dd"><write assignment="of"/></program>
+	<program name="truncate" valueFlags="-s,--size,-r,--reference"><write operand="all" needs="-s,--size"/></program>
+	<program name="mv,install,rsync,scp" kind="copy" valueFlags="-t,--target-directory,-S,--suffix,-m,--mode,-o,--owner,-g,--group,-e,--rsh,--exclude,--include,--files-from"/>
+	<program name="ln" kind="link" valueFlags="-t,--target-directory"/>
+	<!-- A patch names its files inside the patch. -->
+	<program name="patch" valueFlags="-o,--output,-d,--directory,-i,--input,-p,--strip,-B,-D,-r,-z">
+		<write file="-o,--output" dir="-d,--directory"/>
+	</program>
+	<program name="tar" valueFlags="-f,--file,-C,--directory">
+		<write route="tar -x" needs="-x,--extract,--get" dir="-C,--directory"/>
+		<write needs="-c,--create" file="-f,--file"/>
+	</program>
+	<program name="unzip" valueFlags="-d,-x"><write dir="-d"/></program>
+	<program name="xxd" valueFlags="-c,-g,-l,-o,-s"><write route="xxd -r" operand="second" needs="-r,--revert"/></program>
+	<program name="base64,openssl" valueFlags="-o,--output,-out"><write file="-o,--output,-out"/></program>
+	<program name="curl" valueFlags="-o,--output,--output-dir,-H,--header,-d,--data,-X,--request,-u,--user,-A,--user-agent,-b,--cookie,-c,--cookie-jar,-w,--write-out,-D,--dump-header,-T,--upload-file">
+		<write file="-o,--output,--cookie-jar,-c,-D,--dump-header"/>
+		<write route="curl -O" needs="-O" dir="--output-dir"/>
+	</program>
+	<program name="wget" valueFlags="-O,--output-document,-P,--directory-prefix,-o,--output-file,--header,--user,--method,--body-data,--post-data">
+		<write file="-O,--output-document" dir="-P,--directory-prefix"/>
+	</program>
+	<program name="http,httpie" valueFlags="-X,--request,-H,--header,-d,--data,-u,--user,-o,--output,--method"/>
+	<program name="gh" valueFlags="-O,--output,-D,--dir,-p,--pattern,-A,--archive,-R,--repo,-X,--method,-H,--header,-f,--raw-field,-F,--field,-q,--jq,-t,--template,--input">
+		<write subcommand="release download" file="-O,--output" dir="-D,--dir"/>
+	</program>
+	<program name="sort" valueFlags="-o,--output,-k,-t,-S,-T"><write file="-o,--output"/></program>
+	<program name="split,csplit" valueFlags="-b,-l,-n,-a,-C,--suffix-length,--additional-suffix"><write operand="prefix"/></program>
+	<program name="gzip,gunzip,bzip2,bunzip2,xz,unxz,zstd,unzstd,compress" valueFlags="-S,--suffix,-T,--threads">
+		<write operand="all" unless="-c,--stdout,--to-stdout"/>
+	</program>
+	<program name="zip" valueFlags="-x,-i,-t,-n,-b"><write operand="first"/></program>
+	<program name="docker,podman"><write route="docker cp" subcommand="cp" operand="last"/></program>
+
+	<!-- git, by verb. <write> puts content in the tree or the object store with
+	     no edit tool. <destroys> loses content that no commit holds. A verb
+	     whose answer needs the refspec or the branch is judged in gitverb.go. -->
+	<git valueFlags="-C,-c,--git-dir,--work-tree,--namespace,--exec-path,--config-env">
+		<verb name="checkout" valueFlags="-b,-B">
+			<write unless="-b,-B,--orphan,--detach,--track,-t" pathspec="true"/>
+			<destroys label="git checkout -- &lt;path>" loses="tracked" needs="--,-f,--force,--ours,--theirs" unless="-b,-B,--orphan"
+			          instead='git stash push -u -m "pre-checkout" &amp;&amp; {cmd}'/>
+			<!-- A new branch carries the changes across. -->
+			<destroys label="git checkout &lt;ref>" loses="tracked" unless="-b,-B,--orphan"
+			          instead='git stash push -u -m "pre-checkout" &amp;&amp; {cmd}'/>
+		</verb>
+		<verb name="switch">
+			<destroys loses="tracked" unless="-c,-C,--create,--force-create" instead='git stash push -u -m "pre-switch" &amp;&amp; {cmd}'/>
+		</verb>
+		<verb name="restore">
+			<!-- The staged flag alone rewrites the index and leaves the file. -->
+			<write unless="--staged"/>
+			<write needs="--worktree,-W"/>
+			<destroys loses="tracked" unless="--staged,-S" instead='git stash push -u -m "pre-restore" &amp;&amp; {cmd}'/>
+			<destroys loses="tracked" needs="--worktree,-W" instead='git stash push -u -m "pre-restore" &amp;&amp; {cmd}'/>
+		</verb>
+		<verb name="reset">
+			<!-- A soft or mixed reset moves the ref and leaves the tree. -->
+			<write needs="--hard,--merge,--keep"/>
+			<destroys label="git reset --hard" loses="tracked" needs="--hard,--merge,--keep" instead='git stash push -u -m "pre-reset" &amp;&amp; {cmd}'/>
+		</verb>
+		<verb name="clean">
+			<destroys loses="untracked,ignored" needs="-x,-X" unless="-n,--dry-run,-i,--interactive"
+			          instead='git stash push -a -m "pre-clean"   # stashes them instead of deleting them'/>
+			<destroys loses="untracked" unless="-n,--dry-run,-i,--interactive"
+			          instead='git stash push -u -m "pre-clean"   # stashes them instead of deleting them'/>
+		</verb>
+		<verb name="stash">
+			<destroys sub="drop" loses="stash" instead="git stash pop   # apply it instead of discarding it"/>
+			<destroys sub="clear" loses="stash" instead="git stash list   # apply or branch each entry first"/>
+		</verb>
+		<!-- The recovery flags are how a stuck tree gets fixed. -->
+		<verb name="rebase,am">
+			<write unless="--abort,--quit,--continue,--skip"/>
+			<destroys loses="tracked" unless="--continue,--abort,--skip,--quit,--edit-todo" instead='git stash push -u -m "pre-{verb}" &amp;&amp; {cmd}'/>
+		</verb>
+		<verb name="merge,pull,cherry-pick,revert">
+			<destroys loses="tracked" unless="--continue,--abort,--skip,--quit,--edit-todo" instead='git stash push -u -m "pre-{verb}" &amp;&amp; {cmd}'/>
+		</verb>
+		<verb name="apply"><write/></verb>
+		<verb name="checkout-index">
+			<write/>
+			<destroys label="git checkout-index -f" loses="tracked" needs="-f,--force" instead='git stash push -u -m "pre-checkout-index" &amp;&amp; {cmd}'/>
+		</verb>
+		<verb name="reflog">
+			<destroys sub="expire" reach="orphans" instead="git fsck --unreachable --no-reflogs   # see what only the reflog is holding, and tag it first"/>
+			<destroys sub="delete" reach="orphans" instead="git fsck --unreachable --no-reflogs   # see what only the reflog is holding, and tag it first"/>
+		</verb>
+		<verb name="filter-branch">
+			<destroys reach="pushed" instead="git push origin HEAD   # get the current history onto a remote first"/>
+		</verb>
+		<verb name="submodule">
+			<destroys label="git submodule deinit -f" sub="deinit" needs="-f,--force" loses="tracked"
+			          instead="git submodule deinit &lt;path>   # refuses while the submodule is dirty"/>
+			<destroys label="git submodule update --force" sub="update" needs="-f,--force" loses="tracked"
+			          instead="git submodule update   # without --force"/>
+		</verb>
+		<!-- Plumbing makes a commit out of content that was never a file.
+		     commit-tree is absent: it wraps a tree the store already holds. -->
+		<verb name="hash-object"><write route="git hash-object -w"/></verb>
+		<verb name="update-index,fast-import,mktree,read-tree"><write/></verb>
+		<verb name="update-ref"><write unless="-d,--delete"/></verb>
+		<!-- One operand prints where the ref points. -->
+		<verb name="symbolic-ref" valueFlags="-m"><write minOperands="2" unless="-d,--delete"/></verb>
+	</git>
+
+	<!-- Commands that ask what state something is in now. The unless= words
+	     read what a run printed, which a finished run does not change. -->
+	<statusRead command="gh wait-ci" unless="log,grep,annotations,artifacts,jobs,workflows"/>
+	<statusRead command="gh pr view"/>
+	<statusRead command="gh pr checks"/>
+	<statusRead command="gh pr status"/>
+	<statusRead command="gh pr list"/>
+	<statusRead command="gh run view"/>
+	<statusRead command="gh run list"/>
+	<statusRead command="gh run watch"/>
+
+	<!-- A command with none of these cannot lose work, so it is not parsed. -->
+	<trigger text="git"/>
+	<trigger text="rm"/>
+	<trigger text="mv"/>
+	<trigger text=">"/>
+	<trigger text="tee"/>
+	<trigger text="truncate"/>
+	<trigger text="ln "/>
+	<trigger text="bash"/>
+	<trigger text="sh "/>
+	<trigger text="zsh"/>
+	<trigger text="source"/>
+	<trigger text=".sh"/>
+
+	<!-- What a command that does not parse is refused for. The order decides. -->
+	<marker text="--hard" label="git reset --hard"/>
+	<marker text="--force" label="a --force flag"/>
+	<marker text="force-with-lease" label="git push --force-with-lease"/>
+	<marker text="checkout" label="git checkout"/>
+	<marker text="cherry-pick" label="git cherry-pick"/>
+	<marker text="truncate" label="truncate"/>
+	<marker text="restore" label="git restore"/>
+	<marker text="rebase" label="git rebase"/>
+	<marker text="switch" label="git switch"/>
+	<marker text="reset" label="git reset"/>
+	<marker text="stash" label="git stash"/>
+	<marker text="clean" label="git clean"/>
+	<marker text="merge" label="git merge"/>
+	<marker text="pull" label="git pull"/>
+	<marker text="rm" label="rm"/>
+	<marker text="mv" label="mv"/>
+
+	<!-- Commands that can set a variable with no assignment to read. -->
+	<words name="sets-variables">read mapfile readarray getopts unset eval set declare local typeset export</words>
+	<!-- Variables that move git away from the directory a command names. -->
+	<words name="repository-variables">GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE</words>
+	<words name="in-place-flags">--in-place --write</words>
+	<!-- A verb missing here costs one git config call, never a wrong answer. -->
+	<words name="git-builtins">
+		add am annotate apply archive bisect blame branch bundle cat-file
+		check-ignore checkout checkout-index cherry cherry-pick clean clone
+		commit config count-objects describe diff diff-tree difftool fetch
+		filter-branch for-each-ref format-patch fsck gc grep help init log
+		ls-files ls-remote ls-tree merge merge-base mergetool mv notes pull
+		push range-diff rebase reflog remote repack replace reset restore
+		rev-list rev-parse revert rm shortlog show show-ref sparse-checkout
+		stash status submodule switch symbolic-ref tag update-index update-ref
+		var verify-commit version whatchanged worktree
+	</words>
+</programs>

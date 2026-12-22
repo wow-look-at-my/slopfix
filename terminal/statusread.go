@@ -4,28 +4,8 @@ package terminal
 
 import (
 	"regexp"
+	"slices"
 	"strings"
-
-	"github.com/wow-look-at-my/go-containers/set"
-)
-
-// statusReadCommands ask what state something is in now. Every entry runs
-// `gh`: `git` reads local objects.
-var statusReadCommands = []string{
-	"gh wait-ci",
-	"gh pr view",
-	"gh pr checks",
-	"gh pr status",
-	"gh pr list",
-	"gh run view",
-	"gh run list",
-	"gh run watch",
-}
-
-// contentSubcommands read a run's OUTPUT rather than its state, which a
-// finished run does not change.
-var contentSubcommands = set.Of(
-	"log", "grep", "annotations", "artifacts", "jobs", "workflows",
 )
 
 var statementStart = regexp.MustCompile(`(^|[|;&(]\s*|&&\s*|\|\|\s*)$`)
@@ -35,18 +15,15 @@ var statementStart = regexp.MustCompile(`(^|[|;&(]\s*|&&\s*|\|\|\s*)$`)
 func StatusReads(cmd string) []string {
 	lower := strings.ToLower(cmd)
 	var out []string
-	for _, want := range statusReadCommands {
+	for _, want := range programs().StatusReads {
 		for i := 0; ; {
-			j := strings.Index(lower[i:], want)
+			j := strings.Index(lower[i:], want.Command)
 			if j < 0 {
 				break
 			}
 			at := i + j
-			i = at + len(want)
-			if !statementStart.MatchString(lower[:at]) {
-				continue
-			}
-			if want == "gh wait-ci" && contentSubcommands.Contains(afterWaitCI(lower, at)) {
+			i = at + len(want.Command)
+			if !statementStart.MatchString(lower[:at]) || slices.Contains(want.Unless, firstOperand(lower[i:])) {
 				continue
 			}
 			out = append(out, cmd[at:at+statementLen(cmd[at:])])
@@ -55,10 +32,8 @@ func StatusReads(cmd string) []string {
 	return out
 }
 
-// afterWaitCI is the subcommand word following `gh wait-ci`, or "" when the
-// command names none.
-func afterWaitCI(lower string, at int) string {
-	rest := strings.TrimSpace(lower[at+len("gh wait-ci"):])
+// firstOperand is the first word of rest that is not a flag, or "".
+func firstOperand(rest string) string {
 	for _, f := range strings.Fields(rest) {
 		if strings.HasPrefix(f, "-") {
 			continue

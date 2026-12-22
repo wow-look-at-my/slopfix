@@ -5,12 +5,26 @@ package terminal
 import (
 	"reflect"
 	"slices"
+	"sync"
 
 	"github.com/wow-look-at-my/go-containers/set"
 	"mvdan.cc/sh/v3/syntax"
 )
 
-var noopNames = set.Of("true", "false", ":")
+// noopNames are the programs that the wholeCommand rules of rules.xml refuse.
+var noopNames = sync.OnceValue(func() set.Set[string] {
+	names := set.New[string]()
+	table, err := shipped()
+	if err != nil {
+		panic("terminal: rules.xml: " + err.Error())
+	}
+	for _, r := range table.DenyCommands {
+		if r.WholeOnly {
+			names.Add(r.Name)
+		}
+	}
+	return names
+})
 
 // noopName is the no-op a statement runs bare, or "". A redirect, an
 // assignment, a negation or a background job does something, so each keeps
@@ -23,7 +37,7 @@ func noopName(s *syntax.Stmt) string {
 	if !ok || len(c.Assigns) > 0 || len(c.Args) != 1 {
 		return ""
 	}
-	if n := cmd(c); noopNames.Contains(n) {
+	if n := cmd(c); noopNames().Contains(n) {
 		return n
 	}
 	return ""
