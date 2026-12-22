@@ -89,7 +89,7 @@ type walker struct {
 }
 
 // resolve renders a word, substituting a variable this hook has proven safe.
-func (w *walker) resolve(wd *syntax.Word) word {
+func (w *walker) resolve(wd *syntax.Word) Word {
 	if w.scopeOK && !w.varsDisabled && len(w.vars) > 0 {
 		return resolveWord(wd, w.vars)
 	}

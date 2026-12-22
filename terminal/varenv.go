@@ -235,7 +235,7 @@ var tempRoots = []string{"/tmp", "/var/tmp"}
 // it. However, the DIRECTORY is what decides whether a write lands in the
 // working tree, and mktemp with no template. Otherwise, a temp-rooted
 // template cannot leave the temp directory.
-func mktempPath(wd *syntax.Word) (word, bool) {
+func mktempPath(wd *syntax.Word) (Word, bool) {
 	sub, ok := soleCmdSubst(wd)
 	if !ok || len(sub.Stmts) != 1 || sub.Stmts[0] == nil {
 		return Word{}, false
@@ -325,7 +325,7 @@ func soleCmdSubst(wd *syntax.Word) (*syntax.CmdSubst, bool) {
 
 // resolveWord renders a word the way wordText does, except a plain $NAME
 // reference takes vars[NAME]. Anything else stays unresolved.
-func resolveWord(wd *syntax.Word, vars varTable) word {
+func resolveWord(wd *syntax.Word, vars varTable) Word {
 	if wd == nil {
 		return Word{Static: true}
 	}
@@ -372,7 +372,7 @@ func resolvePart(p syntax.WordPart, vars varTable, b *strings.Builder) bool {
 
 // simpleVar resolves a plain $NAME reference and nothing else: an operator
 // makes the value depend on something this scan cannot evaluate.
-func simpleVar(x *syntax.ParamExp, vars varTable) (word, bool) {
+func simpleVar(x *syntax.ParamExp, vars varTable) (Word, bool) {
 	if x == nil || x.Param == nil {
 		return Word{}, false
 	}

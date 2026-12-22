@@ -235,9 +235,9 @@ A table is refused for a repeated key, and for a repeated `<test>` input in one 
 
 Keys and inputs collide when they match without case, unless both entries are sensitive. Each spec sits beside its loader.
 
-## auto-allow
+## terminal: auto-allow and clean-bash
 
-[docs/auto-allow.md](docs/auto-allow.md) holds this section.
+[docs/terminal.md](docs/terminal.md) holds this section.
 
 ## no-work-loss
 
@@ -253,9 +253,6 @@ Keys and inputs collide when they match without case, unless both entries are se
 - The edition is the one `cargo fmt` passes: the nearest `[package].edition`, through `edition.workspace = true` to `[workspace.package]`, else `2015` inside a package.
 - A missing rustfmt fails loud. It never reads as a clean file. `SLOPFIX_RUSTFMT_BIN` points the guard at another binary.
 
-## clean-bash
-
-[docs/clean-bash.md](docs/clean-bash.md) holds this section.
 
 ## What no rule reads
 
