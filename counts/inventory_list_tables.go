@@ -11,6 +11,8 @@ var (
 	fenceOpen   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
 	headingOpen = regexp.MustCompile(`^ {0,3}#{1,6}(\s|$)`)
 	tableRule   = regexp.MustCompile(`^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$`)
+	// codePhrase matches a code span of several words: an expression or a signature, not a name.
+	codePhrase = regexp.MustCompile("`[^`\\s]+\\s[^`]*`")
 )
 
 // structure is where a document's fences, headings and tables sit, by line from zero.
@@ -132,12 +134,12 @@ type row struct {
 // half of them or more. A cell of members in a column of descriptions is the
 // description of its row, so the row stays.
 //
-// A row with more than one filled cell maps one thing to another, such as an
-// operator to its signature. That relation is content, so the row stays.
+// A row that gives a name its code, such as an operator with its signature,
+// defines that name. The definition is content, so the row stays.
 func tableRows(lines []string, starts []int, t [2]int) []row {
 	type cell struct {
 		col, names int
-		word       bool
+		word, code bool
 	}
 	var body [][]cell
 	nameCol := map[int]bool{}
@@ -150,6 +152,7 @@ func tableRows(lines []string, starts []int, t [2]int) []row {
 				continue
 			}
 			ce := cell{col: k, names: NamesOnly(text), word: len(strings.Fields(text)) == 1}
+			ce.code = ce.names == 1 && codePhrase.MatchString(text)
 			rowCells = append(rowCells, ce)
 			filled[k]++
 			if ce.names > 0 {
@@ -172,7 +175,7 @@ func tableRows(lines []string, starts []int, t [2]int) []row {
 		i := t[0] + 2 + n
 		r := row{line: i}
 		for _, ce := range rowCells {
-			if !nameCol[ce.col] || len(rowCells) > 1 {
+			if !nameCol[ce.col] || ce.code && len(rowCells) > 1 {
 				r.names = 0
 				break
 			}
