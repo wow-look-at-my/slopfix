@@ -80,7 +80,7 @@ func (w *walker) shellCall(eff []Word, cwd string) bool {
 // write at top level. self names the file a fresh shell was started from, and is empty for
 // text that runs in the caller's own scope.
 func (w *walker) script(src, cwd, what, self string) {
-	if w.scriptDepth >= maxScriptDepth {
+	if w.scriptDepth >= MaxScriptDepth {
 		w.block(what + ", nested deeper than this hook will follow")
 		return
 	}

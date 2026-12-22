@@ -27,7 +27,7 @@ type finding struct {
 	label   string // the command, normalized for the message
 	haz     hazard
 	dir     string
-	paths   []word // path-scoped check; nil means the whole repository
+	paths   []terminal.Word // path-scoped check; nil means the whole repository
 	always  bool
 	reason  string // complete message, always-deny only
 	rewrite string

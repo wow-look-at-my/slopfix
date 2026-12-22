@@ -51,7 +51,7 @@ const (
 	maxWalkDepth   = 32
 	maxSegments    = 4096
 	MaxScriptBytes = 1 << 20
-	maxScriptDepth = 3
+	MaxScriptDepth = 3
 	UnknownDir = ""
 )
 

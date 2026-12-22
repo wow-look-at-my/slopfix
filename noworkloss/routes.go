@@ -17,7 +17,7 @@ var noFlags = set.Of[string]()
 // A write is a file mutation a segment would perform.
 type write struct {
 	route string // how the message names the command
-	paths []word // named targets, resolved against dir
+	paths []terminal.Word // named targets, resolved against dir
 	dir   string // where the write lands when paths is empty
 	whole bool   // the write lands somewhere under dir rather than at a named path
 	// opaque carries the reason a route's targets cannot be resolved, and denies.
