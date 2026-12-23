@@ -76,7 +76,7 @@ func (p *pack) fan(i int) int {
 
 // name answers the object name at position i of the index.
 func (p *pack) name(i int) []byte {
-	b, _ := p.idx.Bytes(int64(8+fanoutSize+i*p.oidSize), p.oidSize)
+	b, _ := p.idx.Bytes(int64(8+fanoutSize+i*p.oidSize), int64(p.oidSize))
 	return b
 }
 
