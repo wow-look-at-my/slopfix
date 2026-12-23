@@ -23,14 +23,17 @@ type planner struct {
 // planLists reads a document for enumerations. A list item that only names
 // things goes. A list of nothing else goes whole, with the sentence that leads
 // in to it. An item or a paragraph that states something stays, and loses only
-// its enumerations. One whose enumerations are its whole content goes. A fence
-// and a table are data, so they are never read.
+// its enumerations. One whose enumerations are its whole content goes. A table
+// loses rows and enumerations, and never goes whole. A fence is never read.
 func planLists(content string) plan {
 	lines := strings.Split(content, "\n")
 	pl := &planner{
 		plan:    plan{covered: make([]bool, len(lines))},
 		content: content, lines: lines,
 		starts: lineOffsets(content), blocks: proseBlocks(content), st: scan(lines),
+	}
+	for _, t := range pl.st.tables {
+		pl.table(t)
 	}
 	for _, group := range listGroups(lines, pl.blocks) {
 		pl.list(group)
@@ -150,6 +153,29 @@ func leadsIn(sentence string) bool {
 		}
 	}
 	return false
+}
+
+// table edits t and never deletes it. It takes out each row that only names
+// things and each enumeration inside a row that stays. When every row would
+// go, the table stays as written.
+func (pl *planner) table(t [2]int) {
+	rows := tableRows(pl.lines, pl.starts, t)
+	names := 0
+	for _, r := range rows {
+		names += r.names
+	}
+	goes := func(r row) bool { return r.gone || r.names > 0 && names >= MinMembers }
+	if !slices.ContainsFunc(rows, func(r row) bool { return !goes(r) }) {
+		return
+	}
+	for _, r := range rows {
+		if goes(r) {
+			pl.hit(r.line, strings.TrimSpace(pl.lines[r.line]))
+			pl.cover(r.line, r.line)
+			continue
+		}
+		pl.inline(r.cuts)
+	}
 }
 
 // list deletes the items of group that only name things, when they name

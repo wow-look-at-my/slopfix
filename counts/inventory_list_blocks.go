@@ -137,10 +137,12 @@ func tidyBlanks(lines []string, covered []bool) {
 	}
 }
 
-// ListGate writes the deletions the repair answers. Each edit only deletes.
-// It takes whole lines of prose, bytes inside one prose block, or the words of
-// one heading. The result must keep every fence line, every table row and
-// every heading of the source, in the same order.
+// ListGate writes the deletions the repair answers. Each edit only deletes. It
+// takes whole lines that are not a fence line or a heading. Otherwise, it
+// takes bytes inside one prose block, one table cell or the words of one
+// heading. The result must keep every fence line, every heading and every
+// table of the source. A table it keeps must keep its header, its rule and a
+// body row.
 func ListGate(content string, edits []edit.Edit, scope edit.Scope) edit.Result {
 	if len(edits) == 0 {
 		return edit.Unchanged(content, scope)
@@ -157,8 +159,8 @@ func ListGate(content string, edits []edit.Edit, scope edit.Scope) edit.Result {
 			}
 			if from, to, ok := wholeLines(content, starts, e); ok {
 				for i := from; i <= to; i++ {
-					if st.fence[i] || st.heading[i] || st.table[i] {
-						return "it deletes a fence line, a table row or a heading"
+					if st.fence[i] || st.heading[i] {
+						return "it deletes a fence line or a heading"
 					}
 				}
 				return ""
@@ -172,7 +174,15 @@ func ListGate(content string, edits []edit.Edit, scope edit.Scope) edit.Result {
 			if lineAt(starts, e.End) != i && e.End != starts[i]+len(lines[i]) {
 				return "it reaches past its line"
 			}
-			if st.heading[i] && e.Start-starts[i] >= headingText(lines[i]) {
+			s, t := e.Start-starts[i], e.End-starts[i]
+			if st.table[i] {
+				for _, c := range cells(lines[i]) {
+					if s >= c[0] && t <= c[1] {
+						return ""
+					}
+				}
+			}
+			if st.heading[i] && s >= headingText(lines[i]) {
 				return ""
 			}
 			return "it reaches past its prose block, its cell or its heading"
@@ -196,8 +206,9 @@ func wholeLines(content string, starts []int, e edit.Edit) (int, int, bool) {
 	return lineAt(starts, start), lineAt(starts, e.End-1), true
 }
 
-// shapeOf answers what the repair must keep of a document: each verbatim line,
-// table rows included, and the count of its headings.
+// shapeOf answers what the repair must keep of a document: each verbatim line
+// that no table holds, each heading and each table. It marks a table that has
+// no body row, and a row that no table holds.
 func shapeOf(content string) string {
 	lines := strings.Split(content, "\n")
 	st := scan(lines)
@@ -209,12 +220,23 @@ func shapeOf(content string) string {
 		for k, line := range blk.Lines {
 			i := blk.Start - 1 + k
 			switch {
-			case strings.TrimSpace(line) == "":
+			case strings.TrimSpace(line) == "" || st.table[i]:
 			case st.heading[i]:
 				b.WriteString("#\n")
 			default:
 				b.WriteString(line + "\n")
 			}
+		}
+	}
+	for _, t := range st.tables {
+		b.WriteString("table\n")
+		if t[1] < t[0]+2 {
+			b.WriteString("table without a body row\n")
+		}
+	}
+	for i, line := range lines {
+		if piped(line) && !st.table[i] && !st.fence[i] {
+			b.WriteString("row outside a table\n")
 		}
 	}
 	return b.String()

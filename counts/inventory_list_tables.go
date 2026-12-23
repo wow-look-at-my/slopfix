@@ -15,6 +15,8 @@ var (
 
 // structure is where a document's fences, headings and tables sit, by line from zero.
 type structure struct {
+	// tables holds the header line and the last body line of each table.
+	tables  [][2]int
 	fence   []bool
 	heading []bool
 	table   []bool
@@ -44,6 +46,7 @@ func scan(lines []string) structure {
 			for j < len(lines) && piped(lines[j]) && !fenceOpen.MatchString(lines[j]) {
 				j++
 			}
+			s.tables = append(s.tables, [2]int{i, j - 1})
 			for k := i; k < j; k++ {
 				s.table[k] = true
 			}
@@ -58,6 +61,28 @@ func piped(line string) bool { return strings.HasPrefix(strings.TrimSpace(line),
 func closesFence(line, fence string) bool {
 	trimmed := strings.TrimSpace(line)
 	return strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == ""
+}
+
+// cells answers the byte range of each cell of a table row, between its pipes.
+// An escaped pipe divides no cell.
+func cells(line string) [][2]int {
+	var pipes []int
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case '\\':
+			i++
+		case '|':
+			pipes = append(pipes, i)
+		}
+	}
+	var out [][2]int
+	for k := 0; k+1 < len(pipes); k++ {
+		out = append(out, [2]int{pipes[k] + 1, pipes[k+1]})
+	}
+	if n := len(pipes); n > 0 && strings.TrimSpace(line[pipes[n-1]+1:]) != "" {
+		out = append(out, [2]int{pipes[n-1] + 1, len(line)})
+	}
+	return out
 }
 
 // headingText answers where the words of a heading line open.
@@ -88,4 +113,78 @@ func inlineCuts(text string, base int) (cuts []ProseCut, whole bool) {
 		cuts[i].End += base + lead
 	}
 	return cuts, whole
+}
+
+// row is what one table body row holds.
+type row struct {
+	line  int
+	names int
+	cuts  []ProseCut
+	// gone reports a cell whose enumerations are its whole content.
+	gone bool
+}
+
+// tableRows judges each body row of table t. A row whose cells only name
+// things has names above zero. A row that states something keeps its cuts.
+//
+// A cell names things when it holds only members, or when it is one word in
+// a column of names. A column of names holds only such cells, and members in
+// half of them or more. A cell of members in a column of descriptions is the
+// description of its row, so the row stays.
+func tableRows(lines []string, starts []int, t [2]int) []row {
+	type cell struct {
+		col, names int
+		word       bool
+	}
+	var body [][]cell
+	nameCol := map[int]bool{}
+	filled, members := map[int]int{}, map[int]int{}
+	for i := t[0] + 2; i <= t[1]; i++ {
+		var rowCells []cell
+		for k, c := range cells(lines[i]) {
+			text := strings.TrimSpace(lines[i][c[0]:c[1]])
+			if text == "" {
+				continue
+			}
+			ce := cell{col: k, names: NamesOnly(text), word: len(strings.Fields(text)) == 1}
+			rowCells = append(rowCells, ce)
+			filled[k]++
+			if ce.names > 0 {
+				members[k]++
+			}
+			if _, seen := nameCol[k]; !seen {
+				nameCol[k] = true
+			}
+			if ce.names == 0 && !ce.word {
+				nameCol[k] = false
+			}
+		}
+		body = append(body, rowCells)
+	}
+	for k := range nameCol {
+		nameCol[k] = nameCol[k] && members[k]*2 >= filled[k]
+	}
+	var out []row
+	for n, rowCells := range body {
+		i := t[0] + 2 + n
+		r := row{line: i}
+		for _, ce := range rowCells {
+			if !nameCol[ce.col] {
+				r.names = 0
+				break
+			}
+			r.names += max(ce.names, 1)
+		}
+		if r.names == 0 {
+			for _, c := range cells(lines[i]) {
+				cuts, whole := inlineCuts(lines[i][c[0]:c[1]], starts[i]+c[0])
+				r.cuts = append(r.cuts, cuts...)
+				if whole {
+					r.gone = true
+				}
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }
