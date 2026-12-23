@@ -27,4 +27,4 @@ Fenced code never reaches the translator. A token line stands in for each block,
 
 A cloud session sends a whole message in a single call. A terminal sends it in flushes, and Claude Code can only append to the text of an earlier flush. The guard therefore shows nothing until the last flush. It keeps each flush in the temp directory until then.
 
-The payload names no model. The guard reads the newest assistant message in the transcript. For the first message of a session it reads the model that `SessionStart` named. The first message after a model switch can thus follow the old model.
+The payload names no model. The guard reads the model that the transcript names last. An assistant message names its model. For the first message of a session, Claude Code has already written an attachment of type `model`.

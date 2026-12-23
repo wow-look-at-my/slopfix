@@ -36,12 +36,19 @@ func stub(t *testing.T, result string, failed bool) string {
 	return seen
 }
 
+// announced marks a model that the CLI names in an attachment, before that model speaks.
+const announced = "announced:"
+
 func transcript(t *testing.T, models ...string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "t.jsonl")
 	var lines strings.Builder
 	for _, model := range models {
-		entry, err := json.Marshal(map[string]any{"type": "assistant", "message": map[string]any{"model": model}})
+		record := map[string]any{"type": "assistant", "message": map[string]any{"model": model}}
+		if named, ok := strings.CutPrefix(model, announced); ok {
+			record = map[string]any{"type": "attachment", "attachment": map[string]any{"type": "model", "identity": map[string]any{"modelId": named}}}
+		}
+		entry, err := json.Marshal(record)
 		require.NoError(t, err)
 		lines.Write(entry)
 		lines.WriteString("\n" + `{"type":"user","message":{}}` + "\n")
@@ -52,7 +59,7 @@ func transcript(t *testing.T, models ...string) string {
 
 func flush(t *testing.T, transcript string, index int, final bool, delta string) Outcome {
 	t.Helper()
-	payload, err := json.Marshal(input{HookEventName: "MessageDisplay", SessionID: "s", TranscriptPath: transcript, MessageID: "m", Index: index, Final: final, Delta: delta})
+	payload, err := json.Marshal(input{TranscriptPath: transcript, MessageID: "m", Index: index, Final: final, Delta: delta})
 	require.NoError(t, err)
 	return Flush(payload)
 }
@@ -92,10 +99,9 @@ func TestALostFlushDoesNotBlockTheRest(t *testing.T) {
 
 func TestWhoIsTranslated(t *testing.T) {
 	for name, c := range map[string]struct {
-		models  []string
-		started string
-		env     map[string]string
-		want    bool
+		models []string
+		env    map[string]string
+		want   bool
 	}{
 		"the source model":                  {models: []string{defaultFrom}, want: true},
 		"a variant of the source model":     {models: []string{defaultFrom + "[1m]"}, want: true},
@@ -103,7 +109,9 @@ func TestWhoIsTranslated(t *testing.T) {
 		"the newest message decides":        {models: []string{defaultFrom, "claude-sonnet-5-6"}},
 		"a message the CLI wrote is passed": {models: []string{defaultFrom, "<synthetic>"}, want: true},
 		"no model is known":                 {},
-		"the session start names the model": {started: defaultFrom, want: true},
+		"the first message of a session":    {models: []string{announced + defaultFrom}, want: true},
+		"a switch to the source model":      {models: []string{"claude-sonnet-5-6", announced + defaultFrom}, want: true},
+		"a switch to another model":         {models: []string{defaultFrom, announced + "claude-sonnet-5-6"}},
 		"the guard is off":                  {models: []string{defaultFrom}, env: map[string]string{switchEnv: "0"}},
 		"another source is set":             {models: []string{"claude-x"}, env: map[string]string{fromEnv: "claude-x"}, want: true},
 	} {
@@ -111,11 +119,6 @@ func TestWhoIsTranslated(t *testing.T) {
 			stub(t, plain, false)
 			for k, v := range c.env {
 				t.Setenv(k, v)
-			}
-			if c.started != "" {
-				started, err := json.Marshal(input{HookEventName: "SessionStart", SessionID: "s", Model: c.started})
-				require.NoError(t, err)
-				Remember(started)
 			}
 			got := flush(t, transcript(t, c.models...), 0, true, jargon)
 			if c.want {

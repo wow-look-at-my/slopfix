@@ -32,7 +32,7 @@ func init() {
 			"  PreToolUse         clean-bash, write, no-work-loss, rustfmt, auto-allow, busy-poll, laziness, agent-launch\n" +
 			"  PermissionRequest  auto-allow\n" +
 			"  PostToolUse        rustfmt, md-budget\n" +
-			"  SessionStart       md-budget, translate\n" +
+			"  SessionStart       md-budget\n" +
 			"  Stop               busy-poll, md-budget, laziness\n" +
 			"  MessageDisplay     translate, link-refs, blame-language, ask-properly, twelve-hour\n\n" +
 			"On PreToolUse the guards run in that order. The first refusal is the\n" +

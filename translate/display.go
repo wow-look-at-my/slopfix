@@ -29,10 +29,7 @@ const (
 )
 
 type input struct {
-	HookEventName  string `json:"hook_event_name"`
-	SessionID      string `json:"session_id"`
 	TranscriptPath string `json:"transcript_path"`
-	Model          string `json:"model"`
 	MessageID      string `json:"message_id"`
 	Index          int    `json:"index"`
 	Final          bool   `json:"final"`
@@ -79,30 +76,14 @@ func Flush(payload []byte) Outcome {
 	return Outcome{Whole: true, Text: translated}
 }
 
-// Remember keeps the model that a SessionStart payload names. The first message
-// of a session arrives before the transcript names a model.
-func Remember(payload []byte) {
-	var in input
-	if disabled() || json.Unmarshal(payload, &in) != nil || in.Model == "" || in.SessionID == "" {
-		return
-	}
-	if os.MkdirAll(stateDir(), 0o700) == nil {
-		os.WriteFile(modelFile(in.SessionID), []byte(in.Model), 0o600)
-	}
-}
-
 // fromSource reports whether the model that speaks is the one to translate.
 func fromSource(in input) bool {
-	model := transcriptModel(in.TranscriptPath)
-	if model == "" {
-		saved, _ := os.ReadFile(modelFile(in.SessionID))
-		model = string(saved)
-	}
-	return model != "" && strings.HasPrefix(model, setting(fromEnv, defaultFrom))
+	return strings.HasPrefix(transcriptModel(in.TranscriptPath), setting(fromEnv, defaultFrom))
 }
 
-// transcriptModel answers the model of the newest assistant message. The CLI
-// writes some messages itself, under a name in angle brackets.
+// transcriptModel answers the model that the transcript names last. An assistant
+// message names its model. A model attachment names it before the first message.
+// The CLI writes some messages itself, under a name in angle brackets.
 func transcriptModel(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -123,11 +104,24 @@ func transcriptModel(path string) string {
 			Message struct {
 				Model string `json:"model"`
 			} `json:"message"`
+			Attachment struct {
+				Type     string `json:"type"`
+				Identity struct {
+					ModelID string `json:"modelId"`
+				} `json:"identity"`
+			} `json:"attachment"`
 		}
-		if json.Unmarshal(lines[i], &entry) != nil || entry.Type != "assistant" {
+		if json.Unmarshal(lines[i], &entry) != nil {
 			continue
 		}
-		if model := entry.Message.Model; model != "" && !strings.HasPrefix(model, "<") {
+		model := ""
+		switch {
+		case entry.Type == "assistant":
+			model = entry.Message.Model
+		case entry.Type == "attachment" && entry.Attachment.Type == "model":
+			model = entry.Attachment.Identity.ModelID
+		}
+		if model != "" && !strings.HasPrefix(model, "<") {
 			return model
 		}
 	}
@@ -135,8 +129,6 @@ func transcriptModel(path string) string {
 }
 
 func stateDir() string { return filepath.Join(os.TempDir(), "slopfix-translate") }
-
-func modelFile(sessionID string) string { return filepath.Join(stateDir(), "model-"+key(sessionID)) }
 
 // key makes a file name from an id, which is never trusted into a path.
 func key(id string) string {

@@ -21,14 +21,6 @@ const (
 	translateGuard = "translate"
 )
 
-// rememberModel serves the translate guard on SessionStart. messageDisplay serves it on MessageDisplay.
-func rememberModel(payload []byte, _ writeSelection) hookResult {
-	if eventOf(payload) == eventSessionStart {
-		translate.Remember(payload)
-	}
-	return hookResult{}
-}
-
 func serves(serving []guard, name string) bool {
 	return slices.ContainsFunc(serving, func(g guard) bool { return g.name == name })
 }
