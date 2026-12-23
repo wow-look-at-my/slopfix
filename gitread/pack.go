@@ -25,6 +25,8 @@ const fanoutSize = 256 * 4
 // pack is one packfile and its index, both read in place.
 type pack struct {
 	path string
+	// oidSize is the byte length of an object name in the index and the pack.
+	oidSize int
 
 	once sync.Once
 	err  error
@@ -51,7 +53,7 @@ func (p *pack) open() error {
 		}
 		p.fanout = head[8:]
 		p.count = int(binary.BigEndian.Uint32(p.fanout[fanoutSize-4:]))
-		if idx.Len() < int64(8+fanoutSize+p.count*(20+4+4)) {
+		if idx.Len() < int64(8+fanoutSize+p.count*(p.oidSize+4+4)) {
 			p.err = fmt.Errorf("gitread: %s.idx is truncated", p.path)
 			return
 		}
@@ -74,7 +76,7 @@ func (p *pack) fan(i int) int {
 
 // name answers the object name at position i of the index.
 func (p *pack) name(i int) []byte {
-	b, _ := p.idx.Bytes(int64(8+fanoutSize+i*20), 20)
+	b, _ := p.idx.Bytes(int64(8+fanoutSize+i*p.oidSize), p.oidSize)
 	return b
 }
 
@@ -83,10 +85,10 @@ func (p *pack) find(oid OID) (int64, bool) {
 	if p.open() != nil {
 		return 0, false
 	}
-	lo, hi := p.fan(int(oid[0])-1), p.fan(int(oid[0]))
+	lo, hi := p.fan(int(oid.sum[0])-1), p.fan(int(oid.sum[0]))
 	for lo < hi {
 		mid := int(uint(lo+hi) >> 1)
-		switch bytes.Compare(p.name(mid), oid[:]) {
+		switch bytes.Compare(p.name(mid), oid.bytes()) {
 		case 0:
 			return p.offset(mid)
 		case -1:
@@ -100,7 +102,7 @@ func (p *pack) find(oid OID) (int64, bool) {
 
 // offset reads the pack offset at position i of the index.
 func (p *pack) offset(i int) (int64, bool) {
-	base := int64(8 + fanoutSize + p.count*24)
+	base := int64(8 + fanoutSize + p.count*(p.oidSize+4))
 	raw, err := p.idx.Bytes(base+int64(i)*4, 4)
 	if err != nil {
 		return 0, false
@@ -226,9 +228,9 @@ func (p *pack) read(db *odb, off int64) (object, error) {
 			cur -= dist
 			continue
 		case kindRefDelta:
-			var name OID
-			for i := range name {
-				if name[i], err = r.ReadByte(); err != nil {
+			name := OID{size: uint8(p.oidSize)}
+			for i := range name.bytes() {
+				if name.sum[i], err = r.ReadByte(); err != nil {
 					return object{}, err
 				}
 			}
