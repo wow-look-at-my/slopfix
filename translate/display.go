@@ -24,6 +24,8 @@ const (
 	minWords = 20
 	// siblingWait bounds the wait for the flushes that run beside the last.
 	siblingWait = 2 * time.Second
+	// attendedEnv is what Claude Code tells a hook about the reader of its session.
+	attendedEnv = "CLAUDE_CODE_SESSION_ATTENDED"
 	// transcriptTail bounds the search for the model in a long transcript.
 	transcriptTail = 4 << 20
 )
@@ -50,7 +52,7 @@ type Outcome struct {
 // Flush answers a MessageDisplay payload. Every failure shows the original text.
 func Flush(payload []byte) Outcome {
 	var in input
-	if disabled() || json.Unmarshal(payload, &in) != nil || in.MessageID == "" {
+	if disabled() || scripted() || json.Unmarshal(payload, &in) != nil || in.MessageID == "" {
 		return Outcome{}
 	}
 	dir := filepath.Join(stateDir(), "message-"+key(in.MessageID))
@@ -75,6 +77,9 @@ func Flush(payload []byte) Outcome {
 	}
 	return Outcome{Whole: true, Text: translated}
 }
+
+// scripted reports a session that nobody reads, such as a `claude -p` in a script.
+func scripted() bool { return os.Getenv(attendedEnv) == "0" }
 
 // fromSource reports whether the model that speaks is the one to translate.
 func fromSource(in input) bool {

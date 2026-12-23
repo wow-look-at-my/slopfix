@@ -30,6 +30,7 @@ func stub(t *testing.T, result string, failed bool) string {
 	t.Setenv("CLAUDE_CODE_EXECPATH", script)
 	t.Setenv("STUB_SEEN", seen)
 	t.Setenv("STUB_JSON", string(answer))
+	t.Setenv(attendedEnv, "1")
 	t.Setenv(switchEnv, "")
 	t.Setenv(fromEnv, "")
 	t.Setenv(modelEnv, "")
@@ -113,6 +114,7 @@ func TestWhoIsTranslated(t *testing.T) {
 		"a switch to the source model":      {models: []string{"claude-sonnet-5-6", announced + defaultFrom}, want: true},
 		"a switch to another model":         {models: []string{defaultFrom, announced + "claude-sonnet-5-6"}},
 		"the guard is off":                  {models: []string{defaultFrom}, env: map[string]string{switchEnv: "0"}},
+		"a script reads the output":         {models: []string{defaultFrom}, env: map[string]string{attendedEnv: "0"}},
 		"another source is set":             {models: []string{"claude-x"}, env: map[string]string{fromEnv: "claude-x"}, want: true},
 	} {
 		t.Run(name, func(t *testing.T) {

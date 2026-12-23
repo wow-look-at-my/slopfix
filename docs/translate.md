@@ -25,6 +25,8 @@ Fenced code never reaches the translator. A token line stands in for each block,
 
 ## Where the message comes from
 
+A script that runs `claude -p` parses the text that the hook changes. Claude Code sets `CLAUDE_CODE_SESSION_ATTENDED` to `0` for the hooks of such a session. The guard does nothing there.
+
 A cloud session sends a whole message in a single call. A terminal sends it in flushes, and Claude Code can only append to the text of an earlier flush. The guard therefore shows nothing until the last flush. It keeps each flush in the temp directory until then.
 
 The payload names no model. The guard reads the model that the transcript names last. An assistant message names its model. For the first message of a session, Claude Code has already written an attachment of type `model`.

@@ -20,6 +20,7 @@ func opusSession(t *testing.T, result string) string {
 	t.Setenv("STUB_SEEN", filepath.Join(dir, "seen"))
 	t.Setenv("STUB_JSON", encode(map[string]any{"result": result}))
 	t.Setenv("SLOPFIX_TRANSLATE", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "1")
 	path := filepath.Join(dir, "t.jsonl")
 	require.NoError(t, os.WriteFile(path, []byte(`{"type":"assistant","message":{"model":"claude-opus-5-6"}}`+"\n"), 0o600))
 	return path
