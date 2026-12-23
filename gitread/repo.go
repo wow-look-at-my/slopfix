@@ -3,6 +3,8 @@
 package gitread
 
 import (
+	"crypto/sha1"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -22,6 +24,8 @@ type Repo struct {
 	commonDir string
 	indexFile string
 	db        *odb
+	// oidSize is the byte length of an object name in this repository.
+	oidSize int
 
 	// gitDirInfo and cfgStamp tell this repository from a new one at the same path.
 	gitDirInfo os.FileInfo
@@ -138,14 +142,19 @@ func newRepo(workTree, gitDir, indexFile string, info os.FileInfo) *Repo {
 	if env := os.Getenv("GIT_OBJECT_DIRECTORY"); env != "" {
 		objects = env
 	}
-	return &Repo{workTree: workTree, gitDir: gitDir, commonDir: common, indexFile: indexFile, db: sharedODB(objects), gitDirInfo: info,
+	r := &Repo{workTree: workTree, gitDir: gitDir, commonDir: common, indexFile: indexFile, oidSize: sha1.Size, gitDirInfo: info,
 		cfgStamp: stampOf(filepath.Join(common, "config"))}
+	if strings.EqualFold(r.Config("extensions.objectformat"), "sha256") {
+		r.oidSize = sha256.Size
+	}
+	r.db = sharedODB(objects, r.oidSize)
+	return r
 }
 
 // supported refuses a format whose objects or refs live where this package
 // does not look. Reading it would answer from the wrong place.
 func (r *Repo) supported() error {
-	if f := strings.ToLower(r.Config("extensions.objectformat")); f != "" && f != "sha1" {
+	if f := strings.ToLower(r.Config("extensions.objectformat")); f != "" && f != "sha1" && f != "sha256" {
 		return fmt.Errorf("%w: %s uses the %s object format", ErrUnsupported, r.gitDir, f)
 	}
 	switch s := strings.ToLower(r.Config("extensions.refstorage")); s {
