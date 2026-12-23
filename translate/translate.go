@@ -183,6 +183,10 @@ func fence(line string) string {
 }
 
 func restoreBlocks(text string, blocks []string) (string, error) {
+	// The model can write a token in place of code that maskBlocks did not take out.
+	if strings.Count(text, "⟦block ") > len(blocks) {
+		return "", errors.New("the translation left out code")
+	}
 	lines := strings.Split(text, "\n")
 	for i, block := range blocks {
 		token := blockToken(i)

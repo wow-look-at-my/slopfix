@@ -151,7 +151,8 @@ func TestAFailureShowsTheOriginalAndTheReason(t *testing.T) {
 		"an answer, not a translation": {message: jargon, result: "Sure, done.", reason: "words"},
 		"a lost link":                  {message: linked, result: plain, reason: "https://example.com/a/b"},
 		"a lost block":                 {message: fenced, result: plain, reason: "code block 1"},
-		"a repeated block":             {message: fenced, result: plain + "\n⟦block 1⟧\n⟦block 1⟧", reason: "code block 1"},
+		"a repeated block":             {message: fenced, result: plain + "\n⟦block 1⟧\n⟦block 1⟧", reason: "left out code"},
+		"an invented block":            {message: jargon + "\n\n> ```\n> make all\n> ```", result: plain + "\n\n⟦block 1⟧", reason: "left out code"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stub(t, c.result, c.failed)
