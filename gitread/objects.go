@@ -63,7 +63,7 @@ type odb struct {
 }
 
 func newODB(dir string, oidSize int) *odb {
-	return &odb{dir: dir, oidSize: oidSize,objects: newLRU[OID, object](objectBudget), bases: newLRU[baseKey, object](baseBudget), trees: newLRU[OID, []namedEntry](treeBudget)}
+	return &odb{dir: dir, oidSize: oidSize, objects: newLRU[OID, object](objectBudget), bases: newLRU[baseKey, object](baseBudget), trees: newLRU[OID, []namedEntry](treeBudget)}
 }
 
 // Object answers the type and content of an object.
