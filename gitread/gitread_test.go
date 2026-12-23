@@ -5,6 +5,8 @@ import _ "embed"
 import (
 	"bytes"
 	"crypto/sha1"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -320,8 +322,13 @@ func verifyAllObjects(t *testing.T, dir string) {
 		require.NoError(t, err)
 		typ, data, err := repo.Object(oid)
 		require.NoError(t, err, hex)
-		sum := sha1.Sum(append([]byte(typ+" "+strconv.Itoa(len(data))+"\x00"), data...))
-		assert.Equal(t, hex, gitread.OID(sum).String())
+		framed := append([]byte(typ+" "+strconv.Itoa(len(data))+"\x00"), data...)
+		sum := fmt.Sprintf("%x", sha1.Sum(framed))
+		if len(hex) == sha256.Size*2 {
+			sum = fmt.Sprintf("%x", sha256.Sum256(framed))
+		}
+		assert.Equal(t, hex, sum)
+		assert.Equal(t, hex, oid.String())
 		assert.True(t, repo.Has(oid))
 	}
 }
@@ -445,9 +452,40 @@ func TestAReftableRepositoryResolvesThroughGit(t *testing.T) {
 func TestAnUnsupportedFormatIsAnError(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	dir := t.TempDir()
-	gitT(t, dir, "init", "-q", "--object-format=sha256")
+	gitT(t, dir, "init", "-q")
+	gitT(t, dir, "config", "extensions.objectformat", "sha512")
 	_, err := gitread.OpenWorkTree(dir)
 	assert.ErrorIs(t, err, gitread.ErrUnsupported)
+}
+
+// Git builds every repository of these tests with SHA-256 names, and each
+// answer must still match git's own.
+func TestASHA256RepositoryReadsTheSame(t *testing.T) {
+	t.Setenv("GIT_DEFAULT_HASH", "sha256")
+	repo := open(t, newRepo(t))
+	head, err := repo.Head()
+	require.NoError(t, err)
+	require.Len(t, head.String(), sha256.Size*2, "git built a SHA-1 repository, so this test proves nothing")
+
+	// A SHA-1 name is no revision here.
+	_, err = repo.Resolve(strings.Repeat("a", sha1.Size*2))
+	assert.ErrorIs(t, err, gitread.ErrUnknownRevision)
+
+	t.Run("refs", TestHeadTagsAndRevList)
+	t.Run("revisions", TestResolveSpellsRevisionsAsGitDoes)
+	t.Run("ancestry", TestMergeBaseAndAncestry)
+	t.Run("trees", TestTreesBlobsAndDiffs)
+	t.Run("index", TestIndexEntries)
+	t.Run("attributes", TestAttributesMatchCheckAttr)
+	t.Run("ignore", TestIgnoreMatchesCheckIgnore)
+	t.Run("work files", TestWorkFilesMatchLsFiles)
+	t.Run("changed names", TestChangedNamesMatchDiff)
+	t.Run("submodules", TestTrackedRecursiveEntersSubmodules)
+	t.Run("objects", TestObjectsReadLooseAndPacked)
+	t.Run("repack", TestARepackAfterOpenIsFound)
+	t.Run("shallow", TestShallowBoundaryHasNoParents)
+	t.Run("deepen", TestADeepenedCloneShowsTheOldBoundarysParents)
+	t.Run("reftable", TestAReftableRepositoryResolvesThroughGit)
 }
 
 //go:embed testdata/new-repo.md

@@ -42,7 +42,7 @@ func (r *Repo) tree(oid OID) ([]namedEntry, error) {
 	if obj.kind != kindTree {
 		return nil, fmt.Errorf("gitread: %s is a %s, not a tree", oid, kindNames[obj.kind])
 	}
-	entries, err := parseTree(obj.data)
+	entries, err := parseTree(obj.data, r.oidSize)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (r *Repo) tree(oid OID) ([]namedEntry, error) {
 	return entries, nil
 }
 
-func parseTree(data []byte) ([]namedEntry, error) {
+func parseTree(data []byte, oidSize int) ([]namedEntry, error) {
 	var out []namedEntry
 	for len(data) > 0 {
 		sp := bytes.IndexByte(data, ' ')
@@ -60,11 +60,12 @@ func parseTree(data []byte) ([]namedEntry, error) {
 		mode := string(data[:sp])
 		data = data[sp+1:]
 		nul := bytes.IndexByte(data, 0)
-		if nul < 0 || len(data) < nul+1+20 {
+		end := nul + 1 + oidSize
+		if nul < 0 || len(data) < end {
 			return nil, fmt.Errorf("gitread: a tree entry is truncated")
 		}
-		out = append(out, namedEntry{string(data[:nul]), TreeEntry{Mode: mode, OID: oidOf(data[nul+1 : nul+21])}})
-		data = data[nul+21:]
+		out = append(out, namedEntry{string(data[:nul]), TreeEntry{Mode: mode, OID: oidOf(data[nul+1 : end])}})
+		data = data[end:]
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
 	return out, nil
