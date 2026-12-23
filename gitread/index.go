@@ -17,6 +17,9 @@ const (
 	flagSkipWorktree = 0x4000
 )
 
+// indexStatSize is the byte length of the stat data that starts an index entry.
+const indexStatSize = 40
+
 // Mode bits an index entry carries.
 const (
 	modeGitlink = 0o160000
@@ -65,7 +68,7 @@ func (r *Repo) Index() (*Index, error) {
 		return idx, nil
 	}
 	r.mu.Unlock()
-	idx, err := readIndexFile(r.indexFile)
+	idx, err := readIndexFile(r.indexFile, r.oidSize)
 	if os.IsNotExist(err) {
 		// A repository with nothing staged yet holds no index.
 		idx, err = &Index{byPath: map[string]IndexEntry{}}, nil
@@ -80,7 +83,7 @@ func (r *Repo) Index() (*Index, error) {
 	return idx, nil
 }
 
-func readIndexFile(path string) (*Index, error) {
+func readIndexFile(path string, oidSize int) (*Index, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -96,9 +99,11 @@ func readIndexFile(path string) (*Index, error) {
 	pos := 12
 	out := &Index{entries: make([]IndexEntry, 0, count), byPath: make(map[string]IndexEntry, count)}
 	prev := ""
+	// The flags follow the stat data and the object name.
+	flagsAt := indexStatSize + oidSize
 	for n := 0; n < count; n++ {
 		start := pos
-		if pos+62 > len(data) {
+		if pos+flagsAt+2 > len(data) {
 			return nil, fmt.Errorf("gitread: %s ends inside an entry", path)
 		}
 		be := binary.BigEndian
@@ -106,10 +111,10 @@ func readIndexFile(path string) (*Index, error) {
 			mtimeNS: int64(be.Uint32(data[pos+8:]))*1e9 + int64(be.Uint32(data[pos+12:])),
 			mode:    be.Uint32(data[pos+24:]),
 			size:    be.Uint32(data[pos+36:]),
-			OID:     oidOf(data[pos+40 : pos+60]),
+			OID:     oidOf(data[pos+indexStatSize : pos+flagsAt]),
 		}
-		flags := be.Uint16(data[pos+60:])
-		pos += 62
+		flags := be.Uint16(data[pos+flagsAt:])
+		pos += flagsAt + 2
 		entry.Stage = int(flags>>12) & 3
 		entry.unstaged = flags&flagAssumeValid != 0
 		if flags&flagExtended != 0 {
@@ -156,15 +161,15 @@ func readIndexFile(path string) (*Index, error) {
 			out.byPath[entry.Path] = entry
 		}
 	}
-	if err := checkExtensions(data[pos:], path); err != nil {
+	if err := checkExtensions(data[pos:], path, oidSize); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
 // checkExtensions refuses a split index, whose entries live in another file.
-func checkExtensions(data []byte, path string) error {
-	for len(data) >= 8+20 {
+func checkExtensions(data []byte, path string, oidSize int) error {
+	for len(data) >= 8+oidSize {
 		sig := string(data[:4])
 		size := int(binary.BigEndian.Uint32(data[4:8]))
 		if sig == "link" {

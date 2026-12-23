@@ -44,6 +44,8 @@ type object struct {
 // odb is an object directory with its packs and alternates.
 type odb struct {
 	dir string
+	// oidSize is the byte length of an object name in this directory.
+	oidSize int
 
 	mu       sync.Mutex
 	packs    []*pack
@@ -60,8 +62,8 @@ type odb struct {
 	trees *lru[OID, []namedEntry]
 }
 
-func newODB(dir string) *odb {
-	return &odb{dir: dir, objects: newLRU[OID, object](objectBudget), bases: newLRU[baseKey, object](baseBudget), trees: newLRU[OID, []namedEntry](treeBudget)}
+func newODB(dir string, oidSize int) *odb {
+	return &odb{dir: dir, oidSize: oidSize, objects: newLRU[OID, object](objectBudget), bases: newLRU[baseKey, object](baseBudget), trees: newLRU[OID, []namedEntry](treeBudget)}
 }
 
 // Object answers the type and content of an object.
@@ -199,7 +201,7 @@ func (db *odb) packList(force bool) []*pack {
 			out = append(out, p)
 			continue
 		}
-		out = append(out, &pack{path: path})
+		out = append(out, &pack{path: path, oidSize: db.oidSize})
 	}
 	db.packs, db.scanned = out, true
 	return out
@@ -238,7 +240,7 @@ func (db *odb) alternates() []*odb {
 		if !filepath.IsAbs(line) {
 			line = filepath.Join(db.dir, line)
 		}
-		db.alts = append(db.alts, sharedODB(filepath.Clean(line)))
+		db.alts = append(db.alts, sharedODB(filepath.Clean(line), db.oidSize))
 	}
 	return db.alts
 }
@@ -246,11 +248,19 @@ func (db *odb) alternates() []*odb {
 // odbs shares one object directory between every repository that reads it.
 var odbs sync.Map
 
-func sharedODB(dir string) *odb {
-	if v, ok := odbs.Load(dir); ok {
+// odbKey names an object directory. A new repository at the same path can hold
+// names of another size.
+type odbKey struct {
+	dir     string
+	oidSize int
+}
+
+func sharedODB(dir string, oidSize int) *odb {
+	key := odbKey{dir, oidSize}
+	if v, ok := odbs.Load(key); ok {
 		return v.(*odb)
 	}
-	v, _ := odbs.LoadOrStore(dir, newODB(dir))
+	v, _ := odbs.LoadOrStore(key, newODB(dir, oidSize))
 	return v.(*odb)
 }
 
