@@ -129,7 +129,7 @@ func (r *Repo) resolveBase(name string) (OID, error) {
 	if name == "" || name == "@" {
 		name = "HEAD"
 	}
-	if oid, err := ParseOID(name); err == nil {
+	if oid, err := ParseOID(name); err == nil && int(oid.size) == r.oidSize {
 		return oid, nil
 	}
 	for _, ref := range []string{name, "refs/" + name, "refs/tags/" + name, "refs/heads/" + name, "refs/remotes/" + name, "refs/remotes/" + name + "/HEAD"} {
@@ -148,7 +148,7 @@ const minAbbrev = 4
 
 // abbreviated answers the object whose name starts with prefix.
 func (r *Repo) abbreviated(prefix string) (OID, bool) {
-	if len(prefix) < minAbbrev || len(prefix) >= len(OID{})*2 {
+	if len(prefix) < minAbbrev || len(prefix) >= r.oidSize*2 {
 		return OID{}, false
 	}
 	digits := make([]byte, (len(prefix)+1)/2)

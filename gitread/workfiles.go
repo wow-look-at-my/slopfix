@@ -133,7 +133,7 @@ func (r *Repo) workOID(idx *Index, e IndexEntry, filemode bool) (OID, uint32, bo
 	} else if data, err = os.ReadFile(path); err != nil {
 		return OID{}, 0, false
 	}
-	return HashBlob(data), mode, true
+	return hashBlob(data, r.oidSize), mode, true
 }
 
 // ChangedNames answers every path git diff --name-only names between a
