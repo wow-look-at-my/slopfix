@@ -31,7 +31,7 @@ func rewriteWithoutActor(s *syntax.Sentence, source string) (string, bool) {
 			break
 		}
 	}
-	if by < 0 {
+	if by < 0 || particleBy(s, by) {
 		return "", false
 	}
 	end := last
@@ -62,6 +62,19 @@ func rewriteWithoutActor(s *syntax.Sentence, source string) (string, bool) {
 		return "", false
 	}
 	return p.frontedBy(), true
+}
+
+// particleBy reports a "by" with no object, as in "is passed by on the next
+// try" and "is passed by too". The clause then has no "by" phrase to move.
+func particleBy(s *syntax.Sentence, by int) bool {
+	if by+1 >= len(s.Words) {
+		return true
+	}
+	switch s.Words[by+1].Tag {
+	case "IN", "TO", "RB", "RP":
+		return true
+	}
+	return false
 }
 
 // passiveClause holds the word indexes of a passive clause: where its subject
