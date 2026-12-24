@@ -92,6 +92,14 @@ var realDocs = []string{
 	"local-runtime-notes-ollama-and-lm-studio.md",
 }
 
+func TestTheGateRefusesToDeleteATable(t *testing.T) {
+	first := strings.Count(embeddedTableNames[:strings.Index(embeddedTableNames, "|")], "\n")
+	last := strings.Count(embeddedTableNames, "\n") - 1
+	got := counts.ListGate(embeddedTableNames, []edit.Edit{edit.Lines(embeddedTableNames, first, last, 0, nil)}, edit.Scope{})
+	assert.Equal(t, embeddedTableNames, got.Text)
+	assert.NotEmpty(t, got.Refused)
+}
+
 // The repair of a real document deletes only its enumerations. The golden
 // beside each document is what it keeps. SLOPFIX_UPDATE_GOLDEN=1 writes the
 // golden again.
