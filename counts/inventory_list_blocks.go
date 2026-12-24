@@ -137,11 +137,12 @@ func tidyBlanks(lines []string, covered []bool) {
 	}
 }
 
-// ListGate writes the deletions the repair answers. Each edit only deletes.
-// Whole lines that are not a fence line or a heading, or bytes inside one
-// prose block. One table cell or the words of one heading. The result must
-// keep every other verbatim line of the source, in the same order, and every
-// heading. Each table it keeps must keep its header, its rule and a body row.
+// ListGate writes the deletions the repair answers. Each edit only deletes. It
+// takes whole lines that are not a fence line or a heading. Otherwise, it
+// takes bytes inside one prose block, one table cell or the words of one
+// heading. The result must keep every fence line, every heading and every
+// table of the source. A table it keeps must keep its header, its rule and a
+// body row.
 func ListGate(content string, edits []edit.Edit, scope edit.Scope) edit.Result {
 	if len(edits) == 0 {
 		return edit.Unchanged(content, scope)
@@ -206,9 +207,8 @@ func wholeLines(content string, starts []int, e edit.Edit) (int, int, bool) {
 }
 
 // shapeOf answers what the repair must keep of a document: each verbatim line
-// that no table holds. This also covers the count of its headings, and each
-// table that is short of a body row. A row that holds a pipe outside a table
-// counts too.
+// that no table holds, each heading and each table. It marks a table that has
+// no body row, and a row that no table holds.
 func shapeOf(content string) string {
 	lines := strings.Split(content, "\n")
 	st := scan(lines)
@@ -229,6 +229,7 @@ func shapeOf(content string) string {
 		}
 	}
 	for _, t := range st.tables {
+		b.WriteString("table\n")
 		if t[1] < t[0]+2 {
 			b.WriteString("table without a body row\n")
 		}

@@ -606,6 +606,20 @@ grok -p "Your prompt here"
 
 Use `--tools` to restrict the agent to an explicit set of tools (allowlist), or `--disallowed-tools` to remove specific tools from the default set (denylist). Both accept a comma-separated list of tool names.
 
+Tool names correspond to the internal tool IDs shown below. For quick reference:
+
+| Display Name   | Tool ID for `--tools` / `--disallowed-tools` |
+| -------------- | --------------------------------------------- |
+| bash           | `run_terminal_cmd`                            |
+| grep           | `grep`                                        |
+| read_file      | `read_file`                                   |
+| search_replace | `search_replace`                              |
+| list_dir       | `list_dir`                                    |
+| web_search     | `web_search`                                  |
+| web_fetch      | `web_fetch`                                   |
+| todo_write     | `todo_write`                                  |
+| task           | `task`                                        |
+
 ```bash
 # Only allow read-only tools
 grok -p "Explain this codebase" --tools "read_file,grep,list_dir"
