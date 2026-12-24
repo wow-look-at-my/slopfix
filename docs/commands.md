@@ -83,7 +83,7 @@ With a selector, `check` exits nonzero when a selected finding remains and zero 
 | SessionStart | `md-budget` |
 
 - On PreToolUse the first refusal is the answer. A rewrite of the tool input reaches every guard after it, so no guard judges a command that will not run.
-- On Stop, every refusal joins into one exit 2 with every reason. On MessageDisplay, the `link-refs` rewrite is the base and each note follows it.
+- On Stop, every refusal joins into one exit 2 with every reason. On MessageDisplay, `translate` runs first and every other guard reads its text. The `link-refs` rewrite is the base and each note follows it.
 - A refusal is an exit code. The process exits with it.
 - The `write` guard repairs the text a Write, Edit or MultiEdit adds and lets the write through. It flags what the repair did not reach.
 - The write guard repairs an Edit where it lands in the file. A line inside a fence therefore stays code. A `Scope` holds every rewrite inside the edit's own bytes, so a repair the file needs elsewhere never lands. The hook reports those findings instead.
