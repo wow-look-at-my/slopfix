@@ -188,7 +188,7 @@ func init() {
 		Label:    ID,
 		Families: []string{"pins"},
 		Rules:    []string{ID},
-		Files:    []fixer.Kind{fixer.Source, fixer.Document, fixer.Workflow},
+		Files:    []fixer.Kind{fixer.Source, fixer.Document, fixer.Workflow, fixer.Data},
 		Place:    1000,
 		Repair: func(f *fixer.File) {
 			if IsTest(f.Path) {

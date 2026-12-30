@@ -108,7 +108,7 @@ func paragraphs(content string, lines []string) map[int]int {
 				first := lineOf(starts, segments.At(0).Start)
 				last := lineOf(starts, segments.At(segments.Len()-1).Stop-1)
 				// Git reads a trailer a line at a time, so a join breaks every trailer after the first.
-				if isTrailerBlock(lines[first : last+1]) {
+				if isTrailerBlock(lines[first:last+1]) || isNameRows(lines[first:last+1]) {
 					return ast.WalkSkipChildren, nil
 				}
 				// A template directive line is not prose, so it divides the paragraph and stays as written.
@@ -180,11 +180,12 @@ var templateDirectives = []string{"{%", "{{", "{#"}
 // importLine matches a trimmed line that is one `@path` import, as a CLAUDE.md lists the files it pulls in.
 var importLine = regexp.MustCompile(`^@[^\s@]+$`)
 
-// isDirective reports a line that holds a template tag or a lone import. A
-// template engine or an agent reads the line, so a join or a rewrite changes
+// isDirective reports a line that holds a template tag, a lone import or a
+// checksum. A program or an agent reads the line, so a join or a rewrite changes
 // what it loads.
 func isDirective(line string) bool {
-	if importLine.MatchString(strings.TrimSpace(line)) {
+	trimmed := strings.TrimSpace(line)
+	if importLine.MatchString(trimmed) || checksumLine.MatchString(trimmed) {
 		return true
 	}
 	for _, d := range templateDirectives {

@@ -26,6 +26,8 @@ const (
 	Document
 	// Workflow is a GitHub Actions file, read by the YAML parser.
 	Workflow
+	// Data is a text file a program reads, which holds no prose.
+	Data
 )
 
 // Fixer is a repair.
