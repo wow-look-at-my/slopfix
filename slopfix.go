@@ -126,6 +126,9 @@ func kindFindings(path, content string) []ste.Finding {
 		out := append(workflow.CheckPath(path, content), sentenceFindings(path, content)...)
 		return append(out, commentListFindings(path, content)...)
 	}
+	if isData(path, content) {
+		return nil
+	}
 	if isDocument(path) {
 		return append(Check(content), Warnings(content)...)
 	}

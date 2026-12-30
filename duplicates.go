@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/wow-look-at-my/go-containers/set"
+	"github.com/wow-look-at-my/slopfix/code"
 	"github.com/wow-look-at-my/slopfix/commentfix"
 	"github.com/wow-look-at-my/slopfix/markdown"
 	"github.com/wow-look-at-my/slopfix/trace"
@@ -43,12 +44,13 @@ type DuplicateReport struct {
 }
 
 // nearDuplicateReports answers every pair of files with one name that share
-// lines above the threshold, and the portions of the later file to cut.
+// lines above the threshold, and the portions of the later file to cut. It reads
+// documents, and source a grammar parses. Any other file is data to a program.
 func nearDuplicateReports(root string) ([]DuplicateReport, error) {
 	defer trace.Phase("repo/near-duplicates")()
 	byName := map[string][]string{}
 	for _, path := range commentfix.TreeFilesMatching(root, func(path string) bool {
-		return !perDirectoryNames.Contains(filepath.Base(path))
+		return (IsDocument(path) || code.Parsed(path)) && !perDirectoryNames.Contains(filepath.Base(path))
 	}) {
 		// A symlink is the other file, not a copy of it.
 		if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
@@ -57,7 +59,7 @@ func nearDuplicateReports(root string) ([]DuplicateReport, error) {
 		name := filepath.Base(path)
 		byName[name] = append(byName[name], path)
 	}
-	var out []DuplicateReport
+	var pairs []duplicatePair
 	for _, paths := range byName {
 		if len(paths) < 2 {
 			continue
@@ -71,7 +73,7 @@ func nearDuplicateReports(root string) ([]DuplicateReport, error) {
 		for _, path := range paths {
 			content, err := os.ReadFile(path)
 			if err != nil {
-				return out, err
+				return nil, err
 			}
 			if bytes.IndexByte(content, 0) >= 0 {
 				continue
@@ -89,40 +91,87 @@ func nearDuplicateReports(root string) ([]DuplicateReport, error) {
 				if share < NearDuplicateShare {
 					continue
 				}
-				out = append(out, DuplicateReport{
-					PathA:    a.path,
-					PathB:    b.path,
-					Share:    share,
-					Portions: duplicatedPortions(a.lines, b.lines),
-				})
+				pairs = append(pairs, duplicatePair{a: a.path, b: b.path, share: share, from: a.lines, lines: b.lines})
 				break
 			}
+		}
+	}
+	return reportPairs(root, pairs)
+}
+
+// duplicatePair is a file and the earlier copy it matches.
+type duplicatePair struct {
+	a, b        string
+	share       float64
+	from, lines []string
+	// shared are the definitions of a source file that both copies hold.
+	shared []definition
+}
+
+// reportPairs answers a report for each pair with a portion to cut. A pair with
+// none holds data, or code its own readers need, so it is no finding.
+func reportPairs(root string, pairs []duplicatePair) ([]DuplicateReport, error) {
+	names := set.New[string]()
+	for i := range pairs {
+		if IsDocument(pairs[i].b) {
+			continue
+		}
+		pairs[i].shared = sharedDefinitions(pairs[i])
+		for _, d := range pairs[i].shared {
+			names.Add(d.name)
+		}
+	}
+	used, err := usedNames(root, names)
+	if err != nil {
+		return nil, err
+	}
+	var out []DuplicateReport
+	for _, p := range pairs {
+		portions := unusedDefinitions(p, used)
+		if IsDocument(p.b) {
+			portions = duplicatedProse(p)
+		}
+		if len(portions) > 0 {
+			out = append(out, DuplicateReport{PathA: p.a, PathB: p.b, Share: p.share, Portions: portions})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PathB < out[j].PathB })
 	return out, nil
 }
 
-// duplicatedPortions answers the ranges of the later file to delete: each top-level function or class. That duplicatedPortions is with the comment run above it, whose every line also appears in the earlier file. Only
-// the rest of the file stays.
-func duplicatedPortions(a, b []string) []DuplicateBlock {
+// lineCounts counts each trimmed line that holds text.
+func lineCounts(lines []string) map[string]int {
 	have := map[string]int{}
-	for _, line := range a {
-		if trimmed := strings.TrimSpace(line); trimmed != "" {
-			have[trimmed]++
-		}
+	for _, line := range nonBlank(lines) {
+		have[line]++
 	}
-	blocks := topLevelBlocks(b)
-	if len(blocks) == 0 {
-		return sharedRuns(have, b)
-	}
+	return have
+}
+
+// duplicatedProse answers each prose block of a document whose every line also
+// appears in the earlier copy. A fence, a table and a heading stay.
+func duplicatedProse(p duplicatePair) []DuplicateBlock {
+	have := lineCounts(p.from)
 	var out []DuplicateBlock
-	for _, block := range blocks {
-		if blockShared(have, b, block) {
-			out = append(out, block)
+	for _, block := range markdown.Split(strings.Join(p.lines, "\n")) {
+		if block.Kind != markdown.Prose || !readsAsProse(p.b, block.Text()) {
+			continue
+		}
+		portion := DuplicateBlock{Start: block.Start, End: block.Start + len(block.Lines) - 1}
+		if blockShared(have, p.lines, portion) {
+			out = append(out, portion)
 		}
 	}
 	return out
+}
+
+// readsAsProse reports whether a paragraph of the document is prose. A .txt file
+// can hold the input of a program, so only a sentence that closes counts there.
+func readsAsProse(path, text string) bool {
+	if !strings.EqualFold(filepath.Ext(path), ".txt") {
+		return true
+	}
+	return strings.Contains(text, " ") && strings.ContainsAny(text[len(text)-1:], ".!?:")
 }
 
 // blockShared reports whether every line of a block also appears in the other
@@ -142,64 +191,6 @@ func blockShared(have map[string]int, b []string, block DuplicateBlock) bool {
 	return true
 }
 
-// sharedRuns answers the runs of lines that appear in the other file.
-func sharedRuns(have map[string]int, b []string) []DuplicateBlock {
-	seen := map[string]int{}
-	shared := make([]bool, len(b))
-	for i, line := range b {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-		if seen[trimmed] < have[trimmed] {
-			seen[trimmed]++
-			shared[i] = true
-		}
-	}
-	var out []DuplicateBlock
-	for i := 0; i < len(shared); i++ {
-		if !shared[i] {
-			continue
-		}
-		start := i
-		for i < len(shared) && shared[i] {
-			i++
-		}
-		out = append(out, DuplicateBlock{Start: start + 1, End: i})
-	}
-	return out
-}
-
-// topLevelBlocks answers the top-level blocks of a source file: a declaration
-// and the body it opens, back to the comment run directly above it. It reads
-// the braces, because a function or a class is what a brace at the outermost
-// level opens.
-func topLevelBlocks(lines []string) []DuplicateBlock {
-	var out []DuplicateBlock
-	depth := 0
-	open := 0
-	for i, line := range lines {
-		for _, r := range line {
-			switch r {
-			case '{', '(':
-				if depth == 0 && open == 0 {
-					open = i
-				}
-				depth++
-			case '}', ')':
-				if depth > 0 {
-					depth--
-				}
-				if depth == 0 && open > 0 {
-					out = append(out, DuplicateBlock{Start: commentStart(lines, open) + 1, End: i + 1})
-					open = 0
-				}
-			}
-		}
-	}
-	return out
-}
-
 // commentStart moves a block's opening line back over the comment run directly
 // above it, so the block carries its own documentation.
 func commentStart(lines []string, at int) int {
@@ -216,21 +207,6 @@ func commentStart(lines []string, at int) int {
 	return start
 }
 
-// mergedPortions sorts the ranges and joins each pair that overlaps.
-func mergedPortions(portions []DuplicateBlock) []DuplicateBlock {
-	sorted := append([]DuplicateBlock{}, portions...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Start < sorted[j].Start })
-	var out []DuplicateBlock
-	for _, p := range sorted {
-		if n := len(out); n > 0 && p.Start <= out[n-1].End {
-			out[n-1].End = max(out[n-1].End, p.End)
-			continue
-		}
-		out = append(out, p)
-	}
-	return out
-}
-
 // removePortions deletes the line ranges from a file, from the last backward so
 // an earlier range stays valid. The gate admits the removal only when every
 // line it takes stands in other, the file the portions copy. And a markdown
@@ -245,8 +221,6 @@ func removePortions(path, other string, portions []DuplicateBlock) error {
 		return err
 	}
 	lines := strings.Split(string(content), "\n")
-	// A doc comment and the block it opens come as nested ranges, so each run of overlapping ranges goes as one.
-	portions = mergedPortions(portions)
 	for i := len(portions) - 1; i >= 0; i-- {
 		p := portions[i]
 		if p.Start < 1 || p.End > len(lines) || p.Start > p.End {
@@ -281,7 +255,7 @@ func nearDuplicates(root string) ([]TreeFinding, []DuplicateReport, error) {
 		relB, _ := filepath.Rel(root, r.PathB)
 		out = append(out, repoFinding(relB, IDNearDuplicate,
 			fmt.Sprintf("%.1f%% of its lines match %s", r.Share*100, filepath.ToSlash(relA)),
-			"Delete the duplicated functions or classes from this copy. `slopfix fix` does this."))
+			"Delete the duplicated functions, classes or prose from this copy. `slopfix fix` does this."))
 	}
 	return out, reports, nil
 }

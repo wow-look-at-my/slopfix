@@ -430,8 +430,16 @@ func kindOf(path, content string) fixer.Kind {
 		return fixer.Workflow
 	case path != "" && !IsDocument(path):
 		return fixer.Source
+	case isData(path, content):
+		return fixer.Data
 	}
 	return fixer.Document
+}
+
+// isData reports a .txt file whose text a program reads, such as a version or a
+// list of checksums. No prose rule reads one.
+func isData(path, content string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".txt") && markdown.IsData(content)
 }
 
 // The join and the word repair share a pass: the formatter rewrites each.

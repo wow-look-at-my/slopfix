@@ -3,6 +3,7 @@ package markdown_test
 import _ "embed"
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -82,6 +83,33 @@ func TestADirectiveLineDividesTheParagraphAroundIt(t *testing.T) {
 	require.Len(t, blocks, 2)
 	assert.Equal(t, "The first line wraps here.", blocks[0].Text())
 	assert.Equal(t, "The last line wraps too.", blocks[1].Text())
+}
+
+// `sha256sum -c` reads a checksum a line at a time, and prose beside it stays prose.
+func TestAChecksumLineIsNotProse(t *testing.T) {
+	digest := strings.Repeat("c150c136", 8)
+	for _, line := range []string{digest + "  ftlc-x64-linux", digest + " *ftlc x64.exe", digest + " ftlc", "SHA256 (ftlc-x64-linux) = " + digest} {
+		doc := line + "\n" + line + "\n"
+		assert.Empty(t, prose(doc), line)
+		assert.True(t, markdown.IsData(doc), line)
+		assert.Equal(t, doc, markdown.Format(doc))
+		require.Len(t, prose("The digests\nfollow.\n"+doc), 1)
+	}
+	require.Len(t, prose(strings.Repeat("c150c136", 5)+" broke the build\nand was reverted.\n"), 1)
+}
+
+func TestARowOfFileNamesIsNotProse(t *testing.T) {
+	doc := "a.cpp b.cpp m.cpp\na.cpp m.cpp b.cpp\n"
+	assert.Empty(t, prose(doc))
+	assert.Equal(t, doc, markdown.Format(doc))
+	require.Len(t, prose("The build reads\na.cpp b.cpp\nin order.\n"), 1)
+}
+
+func TestALoneTokenIsData(t *testing.T) {
+	assert.True(t, markdown.IsData("v26_clang\n"))
+	for _, text := range []string{"", "Done.\n", "The build is green.\n", "alpha\nbeta\n"} {
+		assert.False(t, markdown.IsData(text), text)
+	}
 }
 
 // A CLAUDE.md lists its imports one per line. The list is no paragraph, and

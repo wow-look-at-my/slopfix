@@ -175,8 +175,138 @@ func TestBuildToolFilesInEachActionAreNotCopies(t *testing.T) {
 	assert.Empty(t, checkOnly(gitRepo(t, files), slopfix.IDNearDuplicate))
 }
 
+// nearDuplicateOnly selects the rule for copies and no other.
+var nearDuplicateOnly = slopfix.Request{Rules: []slopfix.Rule{slopfix.RuleRepo}, IDs: []string{slopfix.IDNearDuplicate}}
+
+// fixedFiles repairs root and answers what each named file then holds.
+func fixedFiles(t *testing.T, root string, req slopfix.Request, files map[string]string) map[string]string {
+	t.Helper()
+	slopfix.FixTreeWith(root, req)
+	out := map[string]string{}
+	for name := range files {
+		got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		require.NoError(t, err)
+		out[name] = string(got)
+	}
+	return out
+}
+
+// A repository of compiler tests repeats these files in each test directory. A
+// test driver or a compiler reads every one, so a cut from any of them breaks it.
+func TestCopiesOfCodeAndDataStayAsWritten(t *testing.T) {
+	files := map[string]string{}
+	for name, content := range map[string]string{
+		"orders":               "a.cpp b.cpp m.cpp\na.cpp m.cpp b.cpp\nb.cpp a.cpp m.cpp\n",
+		"expect":               "exit 0\n",
+		"expect.txt":           "exit 0\n",
+		"a.cpp":                "#include \"a.inl\"\n",
+		"main.cpp":             "int x();\nint main() { return x(); }\n",
+		"m.cpp":                "extern \"C\" int printf(const char*, ...);\nint a();\nint b();\nint main() { printf(\"%d %d\\n\", a(), b()); }\n",
+		"x.cpp":                testCopiesOfCodeAndDataStayAsWrittenC,
+		"v.h":                  headerOfMacros,
+		"SHA256SUMS":           checksums,
+		"checksums.txt":        checksums,
+		"ToolchainVersion.txt": "v26_clang\n",
+	} {
+		files["tests/one/"+name] = content
+		files["tests/two/"+name] = content
+	}
+	root := gitRepo(t, files)
+	run := slopfix.CheckTree(root)
+	assert.Empty(t, run.Findings)
+	assert.Empty(t, run.Kept)
+	assert.Equal(t, files, fixedFiles(t, root, slopfix.Request{}, files))
+}
+
+// A copy that nothing else reads loses its shared functions, and never its last one.
+func TestACopyNeverEndsWithNoCode(t *testing.T) {
+	files := map[string]string{"a/run.ts": script, "b/run.ts": script}
+	got := fixedFiles(t, gitRepo(t, files), nearDuplicateOnly, files)
+	assert.Equal(t, script, got["a/run.ts"])
+	assert.NotContains(t, got["b/run.ts"], "function read")
+	assert.Contains(t, got["b/run.ts"], testACopyNeverEndsWithNoCodeCpp)
+}
+
+// A function that another file or the rest of the copy calls is one the copy needs.
+func TestACopyKeepsEachFunctionItsReadersCall(t *testing.T) {
+	const spare = "int spare() { return 1; }\n"
+	const needed = "int helper() {\n  return 2;\n}\nint used() {\n  return 3;\n}\nint main() {\n  return helper();\n}\n"
+	files := map[string]string{
+		"a/unit.cpp":  spare + needed,
+		"a/other.cpp": "int spare();\nint also() { return spare(); }\n",
+		"b/unit.cpp":  spare + needed,
+		"b/more.cpp":  "int used();\nint also() { return used(); }\n",
+	}
+	root := gitRepo(t, files)
+	assert.Equal(t, []string{"b/unit.cpp repo/near-duplicate"}, pathsOf(checkOnly(root, slopfix.IDNearDuplicate)))
+	got := fixedFiles(t, root, nearDuplicateOnly, files)
+	assert.Equal(t, needed, got["b/unit.cpp"])
+	assert.Equal(t, spare+needed, got["a/unit.cpp"])
+	assert.Empty(t, checkOnly(root, slopfix.IDNearDuplicate))
+}
+
+// Go refuses an import with no user, so a function that names one stays.
+func TestACopiedGoFileKeepsTheUserOfAnImport(t *testing.T) {
+	tool := "package tool\n\nimport \"fmt\"\n\nfunc Prints() {\n\tfmt.Println()\n}\n\nfunc Counts() int {\n\treturn 1\n}\n"
+	files := map[string]string{"a/tool.go": tool, "b/tool.go": tool}
+	got := fixedFiles(t, gitRepo(t, files), nearDuplicateOnly, files)
+	assert.Contains(t, got["b/tool.go"], "fmt.Println()")
+	assert.NotContains(t, got["b/tool.go"], "Counts")
+}
+
+// A page can carry code. The cut takes the shared prose and leaves the fence whole.
+func TestACopiedPageKeepsItsCodeBlock(t *testing.T) {
+	const fence = "```c\nint main() { return x(); }\n```\n"
+	page := testACopiedPageKeepsItsCodeBlockMd + fence
+	files := map[string]string{"a/run.md": page, "b/run.md": page}
+	root := gitRepo(t, files)
+	got := fixedFiles(t, root, nearDuplicateOnly, files)
+	assert.Contains(t, got["b/run.md"], fence)
+	assert.NotContains(t, got["b/run.md"], "The build")
+	assert.NotContains(t, got["b/run.md"], "The run")
+	assert.Empty(t, checkOnly(root, slopfix.IDNearDuplicate))
+}
+
+func TestATextFileOfDataStaysAsWritten(t *testing.T) {
+	for name, content := range map[string]string{
+		"checksums.txt":        checksums,
+		"ToolchainVersion.txt": "v26_clang\n",
+		"orders.txt":           "a.cpp b.cpp\nb.cpp a.cpp\n",
+	} {
+		assert.Empty(t, slopfix.CheckContent(name, content), name)
+		fixed := slopfix.Fix(slopfix.Request{Path: name, Content: content})
+		assert.False(t, fixed.Changed, name)
+		assert.Equal(t, content, fixed.Text)
+		assert.Empty(t, fixed.Kept, name)
+	}
+}
+
+// A .txt file of sentences is prose, and a checksum between them stays a line.
+func TestATextFileOfProseIsStillRead(t *testing.T) {
+	line, _, _ := strings.Cut(checksums, "\n")
+	fixed := slopfix.Fix(slopfix.Request{Path: "notes.txt", Content: "The build writes\nthis digest.\n" + line + "\nThe check reads\nit back.\n"})
+	assert.Equal(t, "The build writes this digest.\n"+line+"\nThe check reads it back.\n", fixed.Text)
+}
+
+// checksums is what sha256sum writes, and what `sha256sum -c` reads a line at a time.
+//
+//go:embed testdata/checksums-case.txt
+var checksums string
+
+//go:embed testdata/header-of-macros.h
+var headerOfMacros string
+
 //go:embed testdata/test-files-each-directory-needs-are-not-copies.json
 var testFilesEachDirectoryNeedsAreNotCopiesJson string
 
 //go:embed testdata/test-build-tool-files-in-each-action-are-not-copies.json
 var testBuildToolFilesInEachActionAreNotCopiesJson string
+
+//go:embed testdata/test-copies-of-code-and-data-stay-as-written.c
+var testCopiesOfCodeAndDataStayAsWrittenC string
+
+//go:embed testdata/test-a-copy-never-ends-with-no-code.cpp
+var testACopyNeverEndsWithNoCodeCpp string
+
+//go:embed testdata/test-a-copied-page-keeps-its-code-block.md
+var testACopiedPageKeepsItsCodeBlockMd string

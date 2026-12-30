@@ -23,7 +23,7 @@ GO_TOOLCHAIN_DATS_BUILD_DIR="$PWD/build" dats dats/no-work-loss.dats
 
 | Category | Rule IDs | Autofix |
 |---|---|---|
-| `repo` | `repo/near-duplicate` | yes, on a walk. A copy loses the blocks it shares |
+| `repo` | `repo/near-duplicate` | yes, on a walk. A copy loses the functions, classes and prose it shares and nothing uses |
 | `wrap` | `wrap/hard-wrap`, `wrap/long-block` | yes |
 | `comments`, warnings | `comments/header` | yes. A one-line header at the top names the file and the declaration its first comment documents |
 | `yaml`, warnings | `yaml/test-in-workflow` | yes. The whole `run:` script moves into a file under `.github/scripts`, and the step runs the file. No line is cut |
@@ -85,7 +85,7 @@ cc-marketplace ships this binary inside its `slopfix` plugin. A publish here the
 
 ## markdown: the document model
 
-`Split` breaks a document into prose blocks and verbatim blocks with a CommonMark parser. A fence, a table, a heading and a blank run are verbatim. So is a paragraph with no letter, which is a picture, and a line that holds a template tag (`{%`, `{{`, `{#`). A template engine reads that line, and the tag line divides the paragraph around it. No rule reads or reflows them. Every prose rule gets its fence, code and list exemptions from this split. A block keeps its list marker and indentation. A nested item thus survives a rewrite.
+`Split` breaks a document into prose blocks and verbatim blocks with a CommonMark parser. A fence, a table, a heading and a blank run are verbatim. So is a paragraph with no letter, which is a picture, and a line that holds a template tag (`{%`, `{{`, `{#`). A template engine reads that line, and the tag line divides the paragraph around it. A checksum line and a paragraph of file name rows are verbatim too, because a program reads each by its line. A `.txt` file that holds only those, or a lone token, is `fixer.Data`, and no prose rule reads it. No rule reads or reflows them. Every prose rule gets its fence, code and list exemptions from this split. A block keeps its list marker and indentation. A nested item thus survives a rewrite.
 
 `wrap/hard-wrap` rejects a paragraph split over several source lines. It reports each continuation line. The reader's window wraps a paragraph. An author's wrap freezes one window's width into the file. Each later edit then re-flows untouched lines.
 
