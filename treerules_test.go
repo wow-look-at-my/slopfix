@@ -202,7 +202,7 @@ func TestCopiesOfCodeAndDataStayAsWritten(t *testing.T) {
 		"a.cpp":                "#include \"a.inl\"\n",
 		"main.cpp":             "int x();\nint main() { return x(); }\n",
 		"m.cpp":                "extern \"C\" int printf(const char*, ...);\nint a();\nint b();\nint main() { printf(\"%d %d\\n\", a(), b()); }\n",
-		"x.cpp":                "namespace lib {\n#include \"api.h\"\n}\nint x() { lib::z_t z = {4}; return lib::api_run(&z); }\n",
+		"x.cpp":                testCopiesOfCodeAndDataStayAsWrittenC,
 		"v.h":                  headerOfMacros,
 		"SHA256SUMS":           checksums,
 		"checksums.txt":        checksums,
@@ -224,7 +224,7 @@ func TestACopyNeverEndsWithNoCode(t *testing.T) {
 	got := fixedFiles(t, gitRepo(t, files), nearDuplicateOnly, files)
 	assert.Equal(t, script, got["a/run.ts"])
 	assert.NotContains(t, got["b/run.ts"], "function read")
-	assert.Contains(t, got["b/run.ts"], "export function wait(n: number) {\n  return run('wait', n);\n}")
+	assert.Contains(t, got["b/run.ts"], testACopyNeverEndsWithNoCodeCpp)
 }
 
 // A function that another file or the rest of the copy calls is one the copy needs.
@@ -257,7 +257,7 @@ func TestACopiedGoFileKeepsTheUserOfAnImport(t *testing.T) {
 // A page can carry code. The cut takes the shared prose and leaves the fence whole.
 func TestACopiedPageKeepsItsCodeBlock(t *testing.T) {
 	const fence = "```c\nint main() { return x(); }\n```\n"
-	page := "# Guide\n\nThe build reads each file (in order).\n\nThe run then prints the total.\n\n" + fence
+	page := testACopiedPageKeepsItsCodeBlockMd + fence
 	files := map[string]string{"a/run.md": page, "b/run.md": page}
 	root := gitRepo(t, files)
 	got := fixedFiles(t, root, nearDuplicateOnly, files)
@@ -301,3 +301,12 @@ var testFilesEachDirectoryNeedsAreNotCopiesJson string
 
 //go:embed testdata/test-build-tool-files-in-each-action-are-not-copies.json
 var testBuildToolFilesInEachActionAreNotCopiesJson string
+
+//go:embed testdata/test-copies-of-code-and-data-stay-as-written.c
+var testCopiesOfCodeAndDataStayAsWrittenC string
+
+//go:embed testdata/test-a-copy-never-ends-with-no-code.cpp
+var testACopyNeverEndsWithNoCodeCpp string
+
+//go:embed testdata/test-a-copied-page-keeps-its-code-block.md
+var testACopiedPageKeepsItsCodeBlockMd string
